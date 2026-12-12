@@ -20,6 +20,7 @@ namespace SetsunaAccess
         public static void OnSelectContent(UiShopSpecialWindow win, ExchangeItemData ex)
         {
             if (Reflect.Int(win, "state") != SelectMaterial) return;
+            if (ex.sellItemId == 0) return; // setup call with an empty row: said "You have 0" alone
             var parts = new List<string>();
             parts.Add(Strings.Owned(ItemManager.GetHaveItemNum(ex.sellItemId)));
             var mats = Materials(ex);

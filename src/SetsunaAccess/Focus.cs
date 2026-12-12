@@ -38,7 +38,8 @@ namespace SetsunaAccess
         }
 
         /// <summary>A screen just announced its title: queue the next focus line instead of cutting it off.</summary>
-        public static void QueueNext() { _queueNext = true; }
+        public static void QueueNext() { _queueNext = true; _queueAt = Time.unscaledTime; }
+        private static float _queueAt;
 
         /// <summary>The camp's bottom help line; spoken after the focused item.</summary>
         public static void MessageBar(string text)
@@ -57,6 +58,8 @@ namespace SetsunaAccess
             _pendingTab = null;
             _messageBar = null;
 
+            // A queue request is for the next line only: left over, it made a much later arrow press wait its turn.
+            if (_queueNext && Time.unscaledTime - _queueAt > 1f) _queueNext = false;
             if (choice != null && !choice.gameObject.activeInHierarchy) choice = null;
             if (tab != null && !tab.gameObject.activeInHierarchy) tab = null;
             if (choice != null || tab != null)
@@ -88,6 +91,8 @@ namespace SetsunaAccess
                 if (party != null) return party;
             }
             var label = Ui.ReadAll(choice.transform);
+            var row = choice as UiCampContent;
+            if (row != null) label = NameFirst(row, label);
             if (label.Length == 0 && choice is UiCampTab) label = TabLabel((UiCampTab)choice);
             if (choice.IsLock) label = Join(label, Strings.Locked);
 
@@ -118,6 +123,23 @@ namespace SetsunaAccess
                 count = Reflect.Int(ctrl, "contentMaxNum");
                 return;
             }
+            // The camp's main menu: each entry is its own prefab, so it has no siblings to count.
+            if (choice is UiCampMenuChoices)
+            {
+                var win = UnityEngine.Object.FindObjectOfType<UiCampMenuWindow>();
+                var all = win == null ? null : Reflect.Get<UiCampMenuChoices[]>(win, "mainMenuChoices");
+                if (all != null)
+                {
+                    foreach (var c in all)
+                    {
+                        if (c == null || !c.gameObject.activeInHierarchy) continue;
+                        if (c == choice) index = count;
+                        count++;
+                    }
+                    if (index >= 0) return;
+                    index = -1; count = 0;
+                }
+            }
             // Otherwise: active siblings of the same type, in hierarchy order.
             var parent = choice.transform.parent;
             if (parent == null) return;
@@ -132,10 +154,23 @@ namespace SetsunaAccess
             if (index < 0) count = 0;
         }
 
+        /// <summary>The row's name first: its count, price or cost Texts come before it in the hierarchy.</summary>
+        private static string NameFirst(UiCampContent row, string label)
+        {
+            var name = Ui.Read(Reflect.Get<UnityEngine.UI.Text>(row, "contentName"));
+            if (name.Length == 0 || label.StartsWith(name)) return label;
+            var at = label.IndexOf(", " + name);
+            if (at < 0) return label;
+            var before = label.Substring(0, at);
+            var after = label.Substring(at + 2 + name.Length);
+            return name + after + ", " + before;
+        }
+
         /// <summary>When a tab's list is empty the window shows a "blankWindow" message instead (e.g. no techs).</summary>
         private static string BlankMessage(UiCampTab tab)
         {
             // Camp panels live under separate UI roots, so use the tab's own window reference.
+            if (tab.campStoryWindow != null) return null; // Snow Chronicles has no blank message
             Component win = (Component)tab.campSkillWindow ?? (Component)tab.campWeaponWindow ?? (Component)tab.campAccessoriesWindow
                             ?? (Component)tab.campMateriaWindow ?? (Component)tab.campItemWindow ?? tab.GetComponentInParent<UiCampWindow>();
             var blank = win == null ? null : Reflect.Get<Component>(win, "blankWindow");
@@ -171,7 +206,8 @@ namespace SetsunaAccess
         {
             if (string.IsNullOrEmpty(b)) return a;
             if (string.IsNullOrEmpty(a)) return b;
-            return a + ". " + b;
+            var end = a[a.Length - 1];
+            return end == '.' || end == '!' || end == '?' ? a + " " + b : a + ". " + b; // no "HP.. Select"
         }
     }
 }

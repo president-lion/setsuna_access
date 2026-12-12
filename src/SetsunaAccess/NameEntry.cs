@@ -35,9 +35,9 @@ namespace SetsunaAccess
             if (field == null) return;
             var now = field.text ?? "";
             if (now == _last) return;
-            if (now.Length > _last.Length && now.StartsWith(_last)) Speech.Say(now.Substring(_last.Length));
-            else if (now.Length < _last.Length && _last.StartsWith(now)) Speech.Say(Strings.Deleted(_last.Substring(now.Length)));
-            else Speech.Say(now);
+            if (now.Length > _last.Length && now.StartsWith(_last)) Speech.SayAlways(now.Substring(_last.Length));
+            else if (now.Length < _last.Length && _last.StartsWith(now)) Speech.SayAlways(Strings.Deleted(_last.Substring(now.Length)));
+            else Speech.SayAlways(now);
             _last = now;
         }
 

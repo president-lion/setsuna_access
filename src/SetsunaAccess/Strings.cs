@@ -147,6 +147,8 @@ namespace SetsunaAccess
         public const string SaveFromMenuHere = "You can save from the menu here on the world map.";
         public const string NoSaveOnAirship = "You can't save on the airship. Land on the world map, then save from the menu.";
         public const string NothingHere = "Nothing here.";
+        public const string ComboDual = "Dual tech";
+        public const string ComboTriple = "Triple tech";
         public static string SaveOnWorldMap(System.Collections.Generic.List<string> route)
         {
             var steps = route.Count == 1 ? "1 area away" : route.Count + " areas away";

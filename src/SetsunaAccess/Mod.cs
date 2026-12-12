@@ -59,6 +59,8 @@ namespace SetsunaAccess
             Perf.Mark("Narration");
             try { Battle.LateTick(); }
             catch (Exception ex) { Log.Once("Battle", ex); }
+            try { Patches.LateTick(); }
+            catch (Exception ex) { Log.Once("Patches", ex); }
             Perf.Mark("Battle");
             Perf.End();
             Perf.Frame();

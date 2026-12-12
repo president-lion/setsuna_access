@@ -92,7 +92,7 @@ namespace SetsunaAccess
             Hook(h, typeof(UiResultWindow), "OpenChackSublimation", postfix: nameof(Flux_Open));
 
             // Shop quantity / price confirmation.
-            Hook(h, typeof(UiShopConfirmation), "Open", new[] { typeof(int), typeof(int) }, postfix: nameof(ShopConfirm_Open));
+            Hook(h, typeof(UiShopConfirmation), "Open", new[] { typeof(int), typeof(int) }, prefix: nameof(ShopConfirm_Opening), postfix: nameof(ShopConfirm_Open));
             Hook(h, typeof(UiShopConfirmation), "Update_Number", postfix: nameof(ShopConfirm_Number));
 
             // Cutscene narration (what the Lua event scripts make characters do).
@@ -239,10 +239,31 @@ namespace SetsunaAccess
                     var go = Reflect.Get<UnityEngine.GameObject>(buttons.GetValue(i), "gameObejct");
                     if (go != null && go.activeSelf) count++;
                 }
-                var label = Reflect.Get<Text>(buttons.GetValue(index), "text")?.text;
-                Speech.Say(Strings.Item(TextClean.Clean(label), index, count), !_sysOpening);
+                var text = Reflect.Get<Text>(buttons.GetValue(index), "text");
+                var label = TextClean.Clean(text?.text);
+                if (label.Length == 0 && text != null)
+                {
+                    // First time the prompt opens, the labels are filled when it becomes active, after this call.
+                    _sysPendingText = text; _sysPendingIndex = index; _sysPendingCount = count;
+                    _sysPendingInterrupt = !_sysOpening; _sysPendingFrames = 0;
+                }
+                else Speech.Say(Strings.Item(label, index, count), !_sysOpening);
                 _sysOpening = false;
             });
+        }
+
+        private static Text _sysPendingText;
+        private static int _sysPendingIndex, _sysPendingCount, _sysPendingFrames;
+        private static bool _sysPendingInterrupt;
+
+        /// <summary>Per frame (Mod.OnLateUpdate): a yes/no button whose label wasn't filled yet.</summary>
+        public static void LateTick()
+        {
+            if (_sysPendingText == null) return;
+            var label = TextClean.Clean(_sysPendingText.text);
+            if (label.Length == 0 && ++_sysPendingFrames < 10) return;
+            if (label.Length > 0) Speech.Say(Strings.Item(label, _sysPendingIndex, _sysPendingCount), _sysPendingInterrupt);
+            _sysPendingText = null;
         }
 
         private static void Question_Prefix(string str)
@@ -252,7 +273,8 @@ namespace SetsunaAccess
 
         private static void Feed_Prefix(string str)
         {
-            Guard("Feed", () => Speech.Say(TextClean.Clean(str), false));
+            // The feed converts its tags (<ITEM=...>, names) itself as it shows them; Clean alone deleted them.
+            Guard("Feed", () => Speech.Say(TextClean.Clean(ConvertTags(str)), false));
         }
 
         // ---- settings -------------------------------------------------------------------
@@ -402,9 +424,14 @@ namespace SetsunaAccess
         // ---- shop confirmation ------------------------------------------------------------
 
         private static int _shopCount = -1;
+        private static bool _shopOpening;
+
+        // Open runs Update_Number itself: its "1, price 268" was spoken and cut off by the full line 6 ms later.
+        private static void ShopConfirm_Opening() { _shopOpening = true; }
 
         private static void ShopConfirm_Open(UiShopConfirmation __instance)
         {
+            _shopOpening = false;
             Guard("Shop.Open", () =>
             {
                 _shopCount = Reflect.Int(__instance, "itemCount");
@@ -416,10 +443,13 @@ namespace SetsunaAccess
         {
             Guard("Shop.Number", () =>
             {
+                if (_shopOpening) return;
                 var count = Reflect.Int(__instance, "itemCount");
                 if (count == _shopCount) return;
                 _shopCount = count;
-                var price = Ui.Read(Reflect.Get<Text>(__instance, "price"));
+                // Spritnite exchanges hide the price (it stays 0): don't say "price 0".
+                var priceObj = Reflect.Get<UnityEngine.GameObject>(__instance, "priceObject");
+                var price = priceObj != null && !priceObj.activeInHierarchy ? "" : Ui.Read(Reflect.Get<Text>(__instance, "price"));
                 Speech.Say(price.Length > 0 ? Strings.CountPrice(count, price) : count.ToString());
             });
         }
@@ -483,9 +513,20 @@ namespace SetsunaAccess
         {
             string s;
             if (string.IsNullOrEmpty(id) || !ParameterManager.GetUIMessageData(id, out s) || s == null) return "";
-            var tags = new System.Collections.Generic.List<UiTagData>();
-            if (UiCommon.CheckTag(s, ref tags)) s = UiCommon.ConversionTag(s, ref tags);
-            return TextClean.Clean(s);
+            return TextClean.Clean(ConvertTags(s));
+        }
+
+        /// <summary>The game's tag conversion (item and character names, buttons), as UiMessageFeed does it.</summary>
+        private static string ConvertTags(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return s;
+            try
+            {
+                var tags = new System.Collections.Generic.List<UiTagData>();
+                if (UiCommon.CheckTag(s, ref tags)) s = UiCommon.ConversionTag(s, ref tags);
+            }
+            catch (Exception ex) { Log.Once("Tags", ex); }
+            return s;
         }
 
         private static void Name_Open(UiNameBox __instance) { Guard("Name.Open", () => NameEntry.OnOpen(__instance)); }

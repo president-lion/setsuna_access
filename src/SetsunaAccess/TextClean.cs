@@ -19,6 +19,8 @@ namespace SetsunaAccess
         // UiCommon.FONT_*: icons live in the top of the BMP. Only these read as text.
         private const char Multiply = (char)65508, Copyright = (char)65503, Registered = (char)65502, Trademark = (char)65501;
         private const char IconLow = (char)65500;
+        // FONT_SKILL_TWO / THREE: the combo mark before a tech's name (solo techs' mark carries no news).
+        private const char SkillTwo = (char)65520, SkillThree = (char)65519;
 
         public static string Clean(string text)
         {
@@ -31,6 +33,8 @@ namespace SetsunaAccess
                 else if (c == Copyright) sb.Append("©");
                 else if (c == Registered) sb.Append("®");
                 else if (c == Trademark) sb.Append("™");
+                else if (c == SkillTwo) sb.Append(Strings.ComboDual).Append(' ');
+                else if (c == SkillThree) sb.Append(Strings.ComboTriple).Append(' ');
                 // other icons (item/weapon/menu glyphs) carry no words
             }
             var s = Tags.Replace(sb.ToString(), "");

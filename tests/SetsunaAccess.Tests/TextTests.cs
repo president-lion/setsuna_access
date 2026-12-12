@@ -13,6 +13,9 @@ public class TextCleanTests
     [Fact] public void DropsIconGlyphsButReadsSymbols() =>
         Assert.Equal("© 2016 Potion x 3", TextClean.Clean((char)65503 + " 2016 " + (char)65535 + "Potion" + (char)65508 + "3"));
 
+    [Fact] public void ComboMarksAreWords() =>
+        Assert.Equal("Dual tech Cyclone", TextClean.Clean((char)65520 + "Cyclone"));
+
     [Fact] public void EmptyIsEmpty() => Assert.Equal("", TextClean.Clean(null));
 }
 
