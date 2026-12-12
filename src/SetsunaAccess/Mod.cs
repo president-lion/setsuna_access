@@ -109,6 +109,7 @@ namespace SetsunaAccess
             if (Pressed(KeyCode.L) && !typing) Field.FindSavePoint();
             if (Pressed(KeyCode.N) && !typing) Objective.Find();
             if (Pressed(KeyCode.T) && !typing) Battle.SayTurn();
+            if (ctrl && (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) && Pressed(KeyCode.E) && !typing) LevelUp.Press();
             if (Pressed(KeyCode.V) && !typing)
             {
                 Settings.SceneDescriptions = !Settings.SceneDescriptions;

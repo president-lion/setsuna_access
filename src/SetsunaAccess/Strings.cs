@@ -111,7 +111,7 @@ namespace SetsunaAccess
         public const string Help =
             "F1 help. Control M accessibility settings, to turn features on and off. F2 frame rate cap, to lower CPU use. Control F2 rename the selected scanner object. Z location. F3 repeat. Page up and page down, previous and next nearby object. " +
             "Control page up and page down, scanner category. Home, where is the selected object. " +
-            "Control home, walk to it; any movement key stops. End, beacon tone toward it. Shift end, show or hide unreachable things. P party status. G gold. N story objective, and selects it. T in battle, whose turn it is. L nearest save point, and selects the way there. V scene descriptions on or off. F11 screen text dump.";
+            "Control home, walk to it; any movement key stops. End, beacon tone toward it. Shift end, show or hide unreachable things. P party status. G gold. N story objective, and selects it. T in battle, whose turn it is. L nearest save point, and selects the way there. V scene descriptions on or off. Control shift E twice, raise the whole party one level. F11 screen text dump.";
         public static string DefaultName(string name) { return "Default: " + name; }
         public static string Deleted(string text) { return "deleted " + text; }
         public static string NameChosen(string name) { return name + "."; }
@@ -147,6 +147,10 @@ namespace SetsunaAccess
         public const string SaveFromMenuHere = "You can save from the menu here on the world map.";
         public const string NoSaveOnAirship = "You can't save on the airship. Land on the world map, then save from the menu.";
         public const string NothingHere = "Nothing here.";
+        public const string LevelUpConfirm = "Raise the whole party one level? Press Control Shift E again.";
+        public const string LevelUpFieldOnly = "Level up works only while walking around, not in battle, menus or scenes.";
+        public static string LevelOf(string name, int level) { return name + " level " + level; }
+        public static string LevelUpDone(string list) { return "Levelled up, fully healed. " + list + ". Save to keep it."; }
         public const string ComboDual = "Dual tech";
         public const string ComboTriple = "Triple tech";
         public static string SaveOnWorldMap(System.Collections.Generic.List<string> route)
