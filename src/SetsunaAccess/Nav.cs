@@ -207,7 +207,7 @@ namespace SetsunaAccess
         {
             _watch.Reset();
             _watch.Start();
-            while (!job.Search.Done && _watch.ElapsedMilliseconds < ms) job.Search.Step(30);
+            while (!job.Search.Done && _watch.ElapsedMilliseconds < ms) job.Search.Step(4);
             _watch.Stop();
             return job.Search.Done;
         }
@@ -322,7 +322,7 @@ namespace SetsunaAccess
             _watch.Start();
             // The world map fill is big; at 30 fps the game uses ~3 ms of each 33 ms frame, so 4 ms is spare.
             var ms = IsWorld ? 4 : 2;
-            while (!_job.Done && _watch.ElapsedMilliseconds < ms) _job.Step(40);
+            while (!_job.Done && _watch.ElapsedMilliseconds < ms) _job.Step(8);
             _watch.Stop();
             if (!_job.Done) return;
 
@@ -480,6 +480,8 @@ namespace SetsunaAccess
                 _wallCost.Clear();
                 _hasWalkPos = false;
                 _walkLogs = 0;
+                _job = null;   // a flood started on the old map must not be stamped as this one's
+                _reach = null;
             }
         }
 
@@ -512,6 +514,9 @@ namespace SetsunaAccess
         private static Vector3 _walkPos;
         private static bool _hasWalkPos;
         private static int _walkLogs;
+
+        /// <summary>Don't join the next tracked position to the last one (the leader fell or warped).</summary>
+        public static void BreakTrail() { _hasWalkPos = false; }
 
         /// <summary>Per frame on the field: record the cells the leader passes through.</summary>
         public static void TrackWalked(Vector3 p)

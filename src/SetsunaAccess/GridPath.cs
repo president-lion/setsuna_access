@@ -43,10 +43,26 @@ namespace SetsunaAccess
             };
         }
 
-        private static Cell? Next(Neighbour nb, Cell cur, int dx, int dz)
+        // Straight neighbours first (0..3), then diagonals (4..7), which need both straight sides open.
+        private static readonly int[] Dx = { 1, -1, 0, 0, 1, 1, -1, -1 };
+        private static readonly int[] Dz = { 0, 0, 1, -1, 1, -1, 1, -1 };
+        private static readonly Cell?[] _around = new Cell?[8];
+
+        /// <summary>
+        /// The 8 neighbours of cur (null where the step is refused). Each straight side is probed once and
+        /// reused for the diagonal check: probing it per diagonal tripled the physics queries.
+        /// Returns a shared buffer: read it before the next call.
+        /// </summary>
+        private static Cell?[] Around(Neighbour nb, Cell cur)
         {
-            if (dx != 0 && dz != 0 && (nb(cur, dx, 0) == null || nb(cur, 0, dz) == null)) return null;
-            return nb(cur, dx, dz);
+            var o = _around;
+            for (var i = 0; i < 4; i++) o[i] = nb(cur, Dx[i], Dz[i]);
+            for (var i = 4; i < 8; i++)
+            {
+                var dx = Dx[i]; var dz = Dz[i];
+                o[i] = o[dx > 0 ? 0 : 1] == null || o[dz > 0 ? 2 : 3] == null ? null : nb(cur, dx, dz);
+            }
+            return o;
         }
 
         private const float Diagonal = 1.41421356f;
@@ -78,11 +94,11 @@ namespace SetsunaAccess
                 closed.Add(cur);
                 if (++expanded > maxExpanded) break;
 
-                for (var dx = -1; dx <= 1; dx++)
-                    for (var dz = -1; dz <= 1; dz++)
+                var around = Around(nb, cur);
+                    for (var i = 0; i < 8; i++)
                     {
-                        if (dx == 0 && dz == 0) continue;
-                        var to = Next(nb, cur, dx, dz);
+                        var dx = Dx[i]; var dz = Dz[i];
+                        var to = around[i];
                         if (to == null) continue;
                         var next = to.Value;
                         if (closed.Contains(next)) continue;
@@ -117,11 +133,11 @@ namespace SetsunaAccess
             {
                 if (seen.Count >= maxCells) { complete = false; break; }
                 var cur = queue.Dequeue();
-                for (var dx = -1; dx <= 1; dx++)
-                    for (var dz = -1; dz <= 1; dz++)
+                var around = Around(nb, cur);
+                    for (var i = 0; i < 8; i++)
                     {
-                        if (dx == 0 && dz == 0) continue;
-                        var to = Next(nb, cur, dx, dz);
+                        var dx = Dx[i]; var dz = Dz[i];
+                        var to = around[i];
                         if (to == null || seen.Contains(to.Value)) continue;
                         seen.Add(to.Value);
                         queue.Enqueue(to.Value);
@@ -161,11 +177,11 @@ namespace SetsunaAccess
                     if (_queue.Count == 0) { Done = true; Complete = true; break; }
                     if (Seen.Count >= _maxCells) { Done = true; Complete = false; break; }
                     var cur = _queue.Dequeue();
-                    for (var dx = -1; dx <= 1; dx++)
-                        for (var dz = -1; dz <= 1; dz++)
+                    var around = Around(_nb, cur);
+                        for (var i = 0; i < 8; i++)
                         {
-                            if (dx == 0 && dz == 0) continue;
-                            var to = Next(_nb, cur, dx, dz);
+                            var dx = Dx[i]; var dz = Dz[i];
+                            var to = around[i];
                             if (to == null || Seen.Contains(to.Value)) continue;
                             Seen.Add(to.Value);
                             _queue.Enqueue(to.Value);
@@ -225,11 +241,11 @@ namespace SetsunaAccess
                     if (_isGoal(cur)) { Path = Rebuild(_came, cur); Done = true; break; }
                     _closed.Add(cur);
                     _expanded++;
-                    for (var dx = -1; dx <= 1; dx++)
-                        for (var dz = -1; dz <= 1; dz++)
+                    var around = Around(_nb, cur);
+                        for (var i = 0; i < 8; i++)
                         {
-                            if (dx == 0 && dz == 0) continue;
-                            var to = Next(_nb, cur, dx, dz);
+                            var dx = Dx[i]; var dz = Dz[i];
+                            var to = around[i];
                             if (to == null) continue;
                             var next = to.Value;
                             if (_closed.Contains(next)) continue;

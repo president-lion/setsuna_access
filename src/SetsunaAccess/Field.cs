@@ -136,7 +136,7 @@ namespace SetsunaAccess
             _selected = t;
             _selectedName = name;
             _selectedKind = kind;
-            Guide.SetTarget(t, ArriveRadius(kind));
+            if (!AutoWalk.Active) Guide.SetTarget(t, ArriveRadius(kind));
         }
 
         /// <summary>How close a walkable spot must be for something to count as reachable.</summary>
@@ -251,7 +251,12 @@ namespace SetsunaAccess
             var pushing = InputManager.Horizontal != 0f || InputManager.Vertical != 0f;
             var members = FieldPartyManager.Member;
             Unstick.Tick(members != null && members.Count > 0 ? members[0] : null, pushing);
-            if (leader != null) Nav.TrackWalked(leader.position);
+            // Mid-fall heights are on the parabola, not on ground: recording them made ledges look climbable.
+            if (leader != null)
+            {
+                if (members[0].isFallFromCliff) Nav.BreakTrail();
+                else Nav.TrackWalked(leader.position);
+            }
             if (leader == null || !pushing) { _bumpSince = -1f; return; }
 
             var now = Time.unscaledTime;
@@ -283,8 +288,11 @@ namespace SetsunaAccess
         {
             BumpTick();
             if (InField()) GimmickTick();
-            if (!Settings.Beacon || _selected == null || Time.unscaledTime < _nextBeep) return;
-            if (!InField() || !_selected.gameObject.activeInHierarchy) return;
+            // While walking, the beacon points along the walk (one Guide target: two would reset each other's route).
+            var target = AutoWalk.Active ? AutoWalk.Target : _selected;
+            var arrive = AutoWalk.Active ? AutoWalk.ArriveRadius : ArriveRadius(_selectedKind);
+            if (!Settings.Beacon || target == null || Time.unscaledTime < _nextBeep) return;
+            if (!InField() || !target.gameObject.activeInHierarchy) return;
             var gs = GameManager.NowGameState;
             if (gs != GAME_STATE.FIELD && gs != GAME_STATE.WORLD) return;
             // Quiet during dialogue, cutscenes, chest messages and menus, as in battle.
@@ -292,13 +300,13 @@ namespace SetsunaAccess
 
             var player = Player();
             if (player == null) return;
-            Guide.SetTarget(_selected, ArriveRadius(_selectedKind));
+            Guide.SetTarget(target, arrive);
             Vector3 aim;
             float left;
             var routed = Guide.Aim(player.position, out aim, out left);
             Vector2 toTarget;
-            var straight = Relative(player.position, _selected.position, out toTarget);
-            if (straight <= Mathf.Max(1.5f, ArriveRadius(_selectedKind) + 0.3f))
+            var straight = Relative(player.position, target.position, out toTarget);
+            if (straight <= Mathf.Max(1.5f, arrive + 0.3f))
             {
                 _nextBeep = Time.unscaledTime + 1.5f;
                 Tones.Beacon(0f, 2f);

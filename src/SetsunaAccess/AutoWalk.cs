@@ -46,6 +46,8 @@ namespace SetsunaAccess
         private static FieldInfo _h, _v;
 
         public static bool Active { get { return _active; } }
+        public static Transform Target { get { return _active ? _target : null; } }
+        public static float ArriveRadius { get { return _arrive; } }
 
         public static void Start(Transform target, string name, float arriveRadius)
         {
@@ -99,7 +101,9 @@ namespace SetsunaAccess
             // Menus, events and battles: hold still but keep the walk. Checked first: the arrow keys there move
             // menu cursors and battle targets, not the party, so they mustn't cancel it (Control Home still does).
             var gs = GameManager.NowGameState;
-            if ((gs != GAME_STATE.FIELD && gs != GAME_STATE.WORLD) || EventManager.IsEvent || UiCampManager.IsShowing || Settings.Open)
+            var pc = LeaderControl();
+            if ((gs != GAME_STATE.FIELD && gs != GAME_STATE.WORLD) || EventManager.IsEvent || UiCampManager.IsShowing || Settings.Open
+                || GameManager.IsPauseGame || (pc != null && !pc.IsOperation()))
             {
                 _bestAt = Time.time; // paused time isn't lack of progress
                 _pausedAt = Time.time;
@@ -124,7 +128,7 @@ namespace SetsunaAccess
             if (_target == null || !_target.gameObject.activeInHierarchy)
             {
                 // An exit switches itself off as its map jump starts: that's arriving, and the new map's name follows.
-                if (_arrive <= 0.25f && _lastDistance < 4f) { Stop(null); return; }
+                if (_arrive <= 0.3f && _lastDistance < 4f) { Stop(null); return; }
                 // Walked to a monster and the battle started: it's gone because it was fought.
                 if (_hadBattle) { Stop(null); return; }
                 Stop(Strings.WalkLost);
@@ -250,6 +254,12 @@ namespace SetsunaAccess
                 if (code != KeyCode.None && Input.GetKey(code)) return true;
             }
             return false;
+        }
+
+        private static PlayerControl LeaderControl()
+        {
+            var m = FieldPartyManager.Member;
+            return m != null && m.Count > 0 ? m[0] : null;
         }
 
         private static Transform Leader()
