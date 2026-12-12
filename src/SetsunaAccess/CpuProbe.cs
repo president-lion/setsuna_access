@@ -69,12 +69,14 @@ namespace SetsunaAccess
                 var threads = new List<KeyValuePair<uint, long>>();
                 var snap = CreateToolhelp32Snapshot(SnapThread, 0);
                 var pid = GetCurrentProcessId();
+                var alive = new HashSet<uint>();
                 if (snap != IntPtr.Zero && snap != new IntPtr(-1))
                 {
                     var te = new THREADENTRY32 { dwSize = (uint)Marshal.SizeOf(typeof(THREADENTRY32)) };
                     for (var ok = Thread32First(snap, ref te); ok; ok = Thread32Next(snap, ref te))
                     {
                         if (te.th32OwnerProcessID != pid) continue;
+                        alive.Add(te.th32ThreadID);
                         var h = OpenThread(QueryInfo | QueryLimited, false, te.th32ThreadID);
                         if (h == IntPtr.Zero) continue;
                         if (GetThreadTimes(h, out c, out e, out k, out u))
@@ -89,6 +91,11 @@ namespace SetsunaAccess
                         CloseHandle(h);
                     }
                     CloseHandle(snap);
+                    // Forget threads that ended: a reused id mustn't inherit an old module or count as reined, and
+                    // dead reined ids kept the "6 spinning" threshold met forever, so one busy thread got demoted.
+                    Prune(_lastThread, alive);
+                    Prune(_module, alive);
+                    _reined.RemoveWhere(id => !alive.Contains(id));
                 }
                 var span = wall - _lastWall;
                 var first = _lastWall == 0;
@@ -113,6 +120,13 @@ namespace SetsunaAccess
                 return sb.ToString();
             }
             catch (Exception ex) { Log.Once("CpuProbe", ex); return null; }
+        }
+
+        private static void Prune<T>(Dictionary<uint, T> d, HashSet<uint> alive)
+        {
+            var gone = new List<uint>();
+            foreach (var id in d.Keys) if (!alive.Contains(id)) gone.Add(id);
+            foreach (var id in gone) d.Remove(id);
         }
 
         /// <summary>When many of the game's own worker threads spin flat out at once, confine them.</summary>

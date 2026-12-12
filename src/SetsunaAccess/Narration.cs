@@ -19,56 +19,12 @@ namespace SetsunaAccess
         private static float _pendingSince;
         private static readonly Dictionary<string, float> _recent = new Dictionary<string, float>();
 
-        // Gesture animations worth describing (one-shot or start-of-loop names only; talk and idle loops are skipped).
-        private static readonly Dictionary<string, string> Gestures = new Dictionary<string, string>
-        {
-            { "s_yes", "nods" }, { "s_battleYes", "nods firmly" }, { "s_raiseYes", "nods" }, { "s_squatYes", "nods" },
-            { "s_sitYes", "nods" }, { "s_raise2Yes", "nods" },
-            { "s_no", "shakes their head" }, { "s_battleNo", "shakes their head firmly" }, { "s_squatNo", "shakes their head" },
-            { "s_raiseNo", "shakes their head" }, { "s_raise2No", "shakes their head" },
-            { "s_whyStart", "spreads their hands" }, { "s_whyLoop", "spreads their hands" },
-            { "s_shoutStart", "shouts" }, { "s_thinkStart", "thinks" },
-            { "s_squatStart", "kneels down" }, { "s_squatStart2", "kneels down" }, { "s_squatEnd", "stands up" },
-            { "s_waistStart", "puts their hands on their hips" },
-            { "s_handStart", "holds out a hand" },
-            { "s_laugh", "laughs" },
-            { "s_joyStart", "jumps for joy" }, { "s_frolicStart", "skips about happily" },
-            { "s_guardStart", "braces themself" }, { "s_blockingStart", "blocks the way" },
-            { "s_tiredStart", "slumps, exhausted" }, { "s_tiredStart2", "slumps, exhausted" }, { "s_battleTiredLoop", "is out of breath" },
-            { "s_sitStart", "sits down" }, { "s_sitEnd", "gets up" },
-            { "s_waveStart", "waves" },
-            { "s_deathStart", "collapses" }, { "s_downStart", "falls down" }, { "s_faintLoop", "lies unconscious" },
-            { "s_faint2Loop", "lies unconscious" },
-            { "s_prayStart", "prays" }, { "s_angryStart", "gets angry" }, { "s_scaredStart", "cowers in fear" },
-            { "s_hugStart", "hugs" }, { "s_poseStart", "strikes a pose" }, { "s_roar2Start", "roars" },
-            { "s_takingStart", "reaches out" }, { "s_raiseStart", "raises a hand" }, { "s_raise2Start", "raises a hand" },
-            { "f_backJumpStart", "jumps back" },
-            { "b_idleStart", "readies for battle" }, { "b_enter", "readies for battle" },
-            { "b_winStart", "strikes a victory pose" }, { "b_damage", "is hit" },
-            { "b_attack_01", "attacks" }, { "b_attack_02", "attacks" }, { "b_attack_03", "attacks" }, { "b_attack_04", "attacks" },
-            { "b_attackStart_01", "attacks" }, { "b_attackStart_02", "attacks" },
-            { "b_magicStart_01", "casts a spell" }, { "b_magic_01", "casts a spell" }, { "b_magic_02", "casts a spell" },
-            { "b_magic_03", "casts a spell" }, { "s_magicStart", "casts a spell" }, { "s_magicStart_01", "casts a spell" },
-        };
-
-        // CommonModule EMO_* effect ids: the bubble shown over a head.
-        private static readonly Dictionary<string, string> Emotions = new Dictionary<string, string>
-        {
-            { "eff_ui_0004_01_01", "is startled" },
-            { "eff_ui_0004_01_02", "looks puzzled" },
-            { "eff_ui_0004_01_03", "chatters excitedly" },
-            { "eff_ui_0004_01_04", "is delighted" },
-            { "eff_ui_0004_01_05", "is flustered" },
-            { "eff_ui_0004_01_06", "breaks into a nervous sweat" },
-            { "eff_ui_0004_01_07", "is shocked" },
-        };
-
         // ---- event hooks ----------------------------------------------------------------
 
         public static void OnAnimation(string charaId, string anim, int typeId)
         {
             string verb;
-            if (!Enabled || anim == null || !Gestures.TryGetValue(anim, out verb)) return;
+            if (!Enabled || anim == null || !Strings.Gestures.TryGetValue(anim, out verb)) return;
             var name = Name(Chara(charaId, typeId));
             if (name.Length > 0) Add(name + " " + verb + ".", name + anim);
         }
@@ -76,7 +32,7 @@ namespace SetsunaAccess
         public static void OnEffectAt(string effectId, Vector3 pos)
         {
             string verb;
-            if (!Enabled || effectId == null || !Emotions.TryGetValue(effectId, out verb)) return;
+            if (!Enabled || effectId == null || !Strings.Emotions.TryGetValue(effectId, out verb)) return;
             var name = Name(NearestCharacter(pos));
             if (name.Length > 0) Add(name + " " + verb + ".", name + effectId);
         }

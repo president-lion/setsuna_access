@@ -334,8 +334,63 @@ namespace SetsunaAccess
             return sb.ToString();
         }
 
-        /// <summary>"New Game, 1 of 2".</summary>
+        // ---- scene narration (Narration.cs) ----
+        // Gesture animations worth describing (one-shot or start-of-loop names only; talk and idle loops are skipped).
+        public static readonly System.Collections.Generic.Dictionary<string, string> Gestures = new System.Collections.Generic.Dictionary<string, string>
+        {
+            { "s_yes", "nods" }, { "s_battleYes", "nods firmly" }, { "s_raiseYes", "nods" }, { "s_squatYes", "nods" },
+            { "s_sitYes", "nods" }, { "s_raise2Yes", "nods" },
+            { "s_no", "shakes their head" }, { "s_battleNo", "shakes their head firmly" }, { "s_squatNo", "shakes their head" },
+            { "s_raiseNo", "shakes their head" }, { "s_raise2No", "shakes their head" },
+            { "s_whyStart", "spreads their hands" }, { "s_whyLoop", "spreads their hands" },
+            { "s_shoutStart", "shouts" }, { "s_thinkStart", "thinks" },
+            { "s_squatStart", "kneels down" }, { "s_squatStart2", "kneels down" }, { "s_squatEnd", "stands up" },
+            { "s_waistStart", "puts their hands on their hips" },
+            { "s_handStart", "holds out a hand" },
+            { "s_laugh", "laughs" },
+            { "s_joyStart", "jumps for joy" }, { "s_frolicStart", "skips about happily" },
+            { "s_guardStart", "braces themself" }, { "s_blockingStart", "blocks the way" },
+            { "s_tiredStart", "slumps, exhausted" }, { "s_tiredStart2", "slumps, exhausted" }, { "s_battleTiredLoop", "is out of breath" },
+            { "s_sitStart", "sits down" }, { "s_sitEnd", "gets up" },
+            { "s_waveStart", "waves" },
+            { "s_deathStart", "collapses" }, { "s_downStart", "falls down" }, { "s_faintLoop", "lies unconscious" },
+            { "s_faint2Loop", "lies unconscious" },
+            { "s_prayStart", "prays" }, { "s_angryStart", "gets angry" }, { "s_scaredStart", "cowers in fear" },
+            { "s_hugStart", "hugs" }, { "s_poseStart", "strikes a pose" }, { "s_roar2Start", "roars" },
+            { "s_takingStart", "reaches out" }, { "s_raiseStart", "raises a hand" }, { "s_raise2Start", "raises a hand" },
+            { "f_backJumpStart", "jumps back" },
+            { "b_idleStart", "readies for battle" }, { "b_enter", "readies for battle" },
+            { "b_winStart", "strikes a victory pose" }, { "b_damage", "is hit" },
+            { "b_attack_01", "attacks" }, { "b_attack_02", "attacks" }, { "b_attack_03", "attacks" }, { "b_attack_04", "attacks" },
+            { "b_attackStart_01", "attacks" }, { "b_attackStart_02", "attacks" },
+            { "b_magicStart_01", "casts a spell" }, { "b_magic_01", "casts a spell" }, { "b_magic_02", "casts a spell" },
+            { "b_magic_03", "casts a spell" }, { "s_magicStart", "casts a spell" }, { "s_magicStart_01", "casts a spell" },
+        };
+
+        // CommonModule EMO_* effect ids: the bubble shown over a head.
+        public static readonly System.Collections.Generic.Dictionary<string, string> Emotions = new System.Collections.Generic.Dictionary<string, string>
+        {
+            { "eff_ui_0004_01_01", "is startled" },
+            { "eff_ui_0004_01_02", "looks puzzled" },
+            { "eff_ui_0004_01_03", "chatters excitedly" },
+            { "eff_ui_0004_01_04", "is delighted" },
+            { "eff_ui_0004_01_05", "is flustered" },
+            { "eff_ui_0004_01_06", "breaks into a nervous sweat" },
+            { "eff_ui_0004_01_07", "is shocked" },
+        };
+
+        /// <summary>The Menu positions setting (wired up by Settings.Init; every "N of M" goes through Item).</summary>
+        public static System.Func<bool> PositionsOn = () => true;
+
+        /// <summary>"New Game, 1 of 2" (just the label with Menu positions off).</summary>
         public static string Item(string label, int index, int count)
+        {
+            if (!PositionsOn()) return label;
+            return ItemAlways(label, index, count);
+        }
+
+        /// <summary>With the position whatever the setting (the settings menu itself).</summary>
+        public static string ItemAlways(string label, int index, int count)
         {
             if (count <= 1) return label;
             return label + ", " + (index + 1) + " of " + count;

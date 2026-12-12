@@ -93,7 +93,7 @@ namespace SetsunaAccess
 
             int index, count;
             Position(choice, out index, out count);
-            var line = count > 0 && Settings.Positions ? Strings.Item(label, index, count) : label;
+            var line = count > 0 ? Strings.Item(label, index, count) : label;
 
             var content = choice as UiCampContent;
             if (content != null)

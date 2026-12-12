@@ -51,8 +51,9 @@ namespace SetsunaAccess
 
         private const int PrismOk = 0;
         private const int PrismAlreadyInitialized = 15;
-        private const ulong FeatureOutput = 1UL << 2;
-        private const ulong FeatureStop = 1UL << 3;
+        // prism.h PrismBackendFeature: SUPPORTS_OUTPUT is bit 5, SUPPORTS_STOP bit 7 (2 and 3 are SPEAK and SPEAK_TO_MEMORY).
+        private const ulong FeatureOutput = 1UL << 5;
+        private const ulong FeatureStop = 1UL << 7;
 
         private static IntPtr _ctx, _backend;
         private static bool _useOutput, _canStop;

@@ -69,6 +69,7 @@ namespace SetsunaAccess
             _enemy = Add("EnemyAttacks", true, Strings.OptEnemyAttacks, Strings.OptEnemyAttacksHelp);
             _hud = Add("BattleEvents", true, Strings.OptHud, Strings.OptHudHelp);
             _positions = Add("Positions", true, Strings.OptPositions, Strings.OptPositionsHelp);
+            Strings.PositionsOn = () => Positions;
             _descriptions = Add("Descriptions", true, Strings.OptDescriptions, Strings.OptDescriptionsHelp);
             _equipped = Add("EquippedOn", true, Strings.OptEquipped, Strings.OptEquippedHelp);
             _options.Add(new Option { Label = Strings.OptFrameCap, Help = Strings.OptFrameCapHelp, Value = FrameCap.Describe, Change = FrameCap.Step });
@@ -164,7 +165,7 @@ namespace SetsunaAccess
         private static string Line()
         {
             var o = _options[_index];
-            return Strings.Item(o.Label + ", " + Value(o), _index, _options.Count);
+            return Strings.ItemAlways(o.Label + ", " + Value(o), _index, _options.Count);
         }
     }
 }
