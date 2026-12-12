@@ -29,6 +29,8 @@ namespace SetsunaAccess
             Hook(h, typeof(UiSystemSelectOnFrontWindow), "UpdateButton", postfix: nameof(SysSelect_Button));
 
             Hook(h, typeof(UiCommonBalloon), "OpenQuestion", prefix: nameof(Question_Prefix));
+            // GameManager.Update opens "Quit game?" on a raw Escape: not when it closed a mod menu or rename.
+            Hook(h, typeof(GuiManager), "OpenQuitWindow", prefix: nameof(QuitWindow_Prefix));
             Hook(h, typeof(GuiManager), "ShowFeedMessage", prefix: nameof(Feed_Prefix));
 
             // Settings screen (shown at boot before the logo, and from the title).
@@ -172,6 +174,8 @@ namespace SetsunaAccess
         {
             try { a(); } catch (Exception ex) { Log.Once(key, ex); }
         }
+
+        private static bool QuitWindow_Prefix() { return !TextEntry.Blocking; }
 
         // ---- dialogue -------------------------------------------------------------------
 

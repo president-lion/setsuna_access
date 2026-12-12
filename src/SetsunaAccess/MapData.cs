@@ -79,7 +79,8 @@ namespace SetsunaAccess
             {
                 if (!Placed(g.mapJumpGroup.common) || g.mapJumpParam == null) continue;
                 foreach (var j in g.mapJumpParam)
-                    if (!string.IsNullOrEmpty(j.jumpMapName) && !list.Contains(j.jumpMapName)) list.Add(j.jumpMapName);
+                    if ((j.id ?? "").IndexOf("MJA") >= 0 && !string.IsNullOrEmpty(j.jumpMapName) && j.jumpMapName != "-1"
+                        && !list.Contains(j.jumpMapName)) list.Add(j.jumpMapName);
             }
             return list;
         }

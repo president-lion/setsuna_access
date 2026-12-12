@@ -27,8 +27,8 @@ namespace SetsunaAccess
 
         public static void Find()
         {
-            if (!Settings.Objective) { Speech.Say(Strings.ObjectiveDisabled); return; }
             if (!Application.loadedLevelName.Contains("_") || UiCampManager.IsShowing) return;
+            if (!Settings.Objective) { Speech.Say(Strings.ObjectiveDisabled); return; }
             var steps = CurrentSteps();
             Log.Append("nav.log", "objective: progress " + EventManager.EventProgression + ", " + steps.Count + " steps: "
                                   + string.Join("; ", steps.ConvertAll(s => s.Trigger + "/" + s.Terms + "/" + s.EventFile).ToArray()));
@@ -66,6 +66,16 @@ namespace SetsunaAccess
             return npc == null || npc.npcParam == null ? null : npc.npcParam.id;
         }
 
+        /// <summary>The game parks unused characters far outside the map (the scanner ignores past 1000 m too).</summary>
+        private static bool NotParked(Transform t)
+        {
+            var m = FieldPartyManager.Member;
+            if (m == null || m.Count == 0 || m[0] == null) return true;
+            var d = t.position - m[0].transform.position;
+            d.y = 0f;
+            return d.sqrMagnitude < 1000f * 1000f;
+        }
+
         private static bool TryHere(Step s)
         {
             switch (s.Trigger)
@@ -73,7 +83,7 @@ namespace SetsunaAccess
                 case TalkTrigger:
                     var alt = MapData.NpcIndexId(s.Terms);
                     foreach (var c in UnityEngine.Object.FindObjectsOfType<BaseCharacter>())
-                        if (c.gameObject.activeInHierarchy && (c.name == s.Terms || (alt != null && (c.name == alt || NpcIdOf(c) == alt))))
+                        if (c.gameObject.activeInHierarchy && NotParked(c.transform) && (c.name == s.Terms || (alt != null && (c.name == alt || NpcIdOf(c) == alt))))
                         {
                             var name = Narration.Name(c);
                             return Here(c.transform, Strings.ObjectiveTalk(name.Length > 0 ? name : Strings.Person), false);
@@ -241,7 +251,9 @@ namespace SetsunaAccess
                     var info = (GameFlowInfo)Marshal.PtrToStructure(ptr, typeof(GameFlowInfo));
                     if (info.dataSize <= 0) break;
                     // -1 entries apply at any progress (shops, rests); only the story's next step counts here.
-                    if (info.startProgress == progress && !string.IsNullOrEmpty(info.terms) && info.terms != "-1")
+                    // Event-end (3) and game-over (6) steps name no place, person or monster: they'd only block the fallback.
+                    if (info.startProgress == progress && !string.IsNullOrEmpty(info.terms) && info.terms != "-1"
+                        && info.trigger != 3 && info.trigger != 6)
                         list.Add(new Step { Trigger = info.trigger, Terms = info.terms, EventFile = info.eventFile });
                     i += info.dataSize;
                 }

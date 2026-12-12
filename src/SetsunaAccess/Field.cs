@@ -55,6 +55,7 @@ namespace SetsunaAccess
             if (floor != null) NavLog.Line("map: " + TextClean.Clean(floor.mapName) + " (" + floor.id + ", scene " + Application.loadedLevelName + ")");
             _logCollidersAt = Time.unscaledTime + 3f; // objects the game spawns after the scene loads
             AutoWalk.Stop(null);
+            CancelPendingPath();
             Guide.Clear();
             _selected = null;
             _index = -1;
@@ -91,9 +92,16 @@ namespace SetsunaAccess
 
         public static void NextCategory(int step)
         {
-            _category = (_category + step + Categories.Length) % Categories.Length;
+            if (!CanScan()) return;
+            // Skip empty categories ("Save points, 0 things" over and over); Everything always stops.
+            List<Target> list = null;
+            for (var tries = 0; tries < Categories.Length; tries++)
+            {
+                _category = (_category + step + Categories.Length) % Categories.Length;
+                list = Scan();
+                if (list.Count > 0 || _hidden > 0 || _category == 0) break;
+            }
             _index = -1;
-            var list = Scan();
             var line = Categories[_category] + ", " + Strings.Count(list.Count);
             if (_hidden > 0) line += ", " + Strings.HiddenUnreachable(_hidden);
             Speech.Say(line);
@@ -108,11 +116,11 @@ namespace SetsunaAccess
 
         public static void Cycle(int step)
         {
-            if (!InField()) return;
+            if (!CanScan()) return;
             var list = Scan();
             if (list.Count == 0)
             {
-                var none = Strings.NothingNearby(Categories[_category]);
+                var none = _category == 0 ? Strings.NothingHere : Strings.NothingNearby(Categories[_category]);
                 if (_hidden > 0) none += " " + Strings.HiddenUnreachable(_hidden) + ".";
                 Speech.Say(none);
                 return;
@@ -136,6 +144,7 @@ namespace SetsunaAccess
             _selected = t;
             _selectedName = name;
             _selectedKind = kind;
+            CancelPendingPath();
             if (!AutoWalk.Active) Guide.SetTarget(t, ArriveRadius(kind));
         }
 
@@ -173,7 +182,7 @@ namespace SetsunaAccess
         /// <summary>Home: straight-line direction and distance, then the walkable way there.</summary>
         public static void RepeatSelected()
         {
-            if (!InField()) return;
+            if (!CanScan()) return;
             if (_selected == null || !_selected.gameObject.activeInHierarchy) { Speech.Say(Strings.NothingSelected); return; }
             var line = Describe(_selectedName, _selected);
             var player = Player();
@@ -192,6 +201,14 @@ namespace SetsunaAccess
         }
 
         private static bool _pathPending;
+
+        /// <summary>Forget an unfinished Home path search (new selection or new map), so it isn't spoken later.</summary>
+        public static void CancelPendingPath()
+        {
+            if (!_pathPending) return;
+            Guide.Finished -= SayPendingPath;
+            _pathPending = false;
+        }
 
         private static void SayPendingPath()
         {
@@ -213,7 +230,7 @@ namespace SetsunaAccess
 
         public static void WalkToSelected()
         {
-            if (!InField()) return;
+            if (!CanScan()) return;
             if (!Settings.WalkTo) { if (AutoWalk.Active) AutoWalk.Stop(null); Speech.Say(Strings.WalkToDisabled); return; }
             if (AutoWalk.Active)
             {
@@ -324,6 +341,13 @@ namespace SetsunaAccess
 
         // ---- helpers --------------------------------------------------------------------
 
+        /// <summary>The scanner keys: on a field or the world map, not in battle (they read the map behind it).</summary>
+        private static bool CanScan()
+        {
+            var gs = GameManager.NowGameState;
+            return InField() && (gs == GAME_STATE.FIELD || gs == GAME_STATE.WORLD);
+        }
+
         private static bool InField()
         {
             // Field maps are named like "ma_0001_01"; Boot, Logo, Title, Empty are not.
@@ -421,13 +445,13 @@ namespace SetsunaAccess
             // area the fill covered stays listed.
             _hidden = 0;
             if (Settings.HideUnreachable)
-                list.RemoveAll(t =>
-                {
-                    var reach = Nav.CanReach(player.position, t.Transform.position, ReachSlack(t.Kind), t.Kind == Kind.Exit);
-                    if (reach != Nav.Reach.No) return false;
-                    _hidden++;
-                    return true;
-                });
+            {
+                var kept = list.FindAll(t =>
+                    Nav.CanReach(player.position, t.Transform.position, ReachSlack(t.Kind), t.Kind == Kind.Exit) != Nav.Reach.No);
+                // All of them unreachable is more likely the probes being wrong (Twallusk Mountain hid every exit
+                // and left the player stuck): keep the full list rather than say there's nothing.
+                if (kept.Count > 0) { _hidden = list.Count - kept.Count; list = kept; }
+            }
 
             list.Sort((a, b) => a.Distance.CompareTo(b.Distance));
             return list;
@@ -760,6 +784,12 @@ namespace SetsunaAccess
             var path = MapData.PathToSavePoint(floor.id);
             if (path == null) { Speech.Say(Strings.NoSavePointFound); return; }
             var worldSave = MapData.IsWorldMap(path[path.Count - 1]) && !MapData.Contents(path[path.Count - 1]).SavePoint;
+            if (path.Count == 1 && worldSave)
+            {
+                // The world map has no save point objects: you save from the menu (not on the airship).
+                Speech.Say(FieldPartyManager.isAirShip ? Strings.NoSaveOnAirship : Strings.SaveFromMenuHere);
+                return;
+            }
             if (path.Count == 1)
             {
                 _category = 4; // save points

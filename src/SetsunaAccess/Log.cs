@@ -38,9 +38,20 @@ namespace SetsunaAccess
         /// <summary>Logs an exception once per key, so a failing per-frame hook cannot flood the log.</summary>
         public static void Once(string key, Exception ex)
         {
+            // Per area AND failure site: one failing hotkey used to hide every later different bug in that area.
+            var site = key + "|" + ex.GetType().Name + "|" + TopFrame(ex);
             lock (_onceKeys)
-                if (!_onceKeys.Add(key)) return;
+                if (!_onceKeys.Add(site)) return;
             _ml?.Error($"[{key}] {ex}");
+            Append("unhandled.log", "[" + key + "] " + ex);
+        }
+
+        private static string TopFrame(Exception ex)
+        {
+            var st = ex.StackTrace;
+            if (string.IsNullOrEmpty(st)) return "";
+            var nl = st.IndexOf('\n');
+            return (nl < 0 ? st : st.Substring(0, nl)).Trim();
         }
 
         public static void Append(string file, string line)

@@ -55,6 +55,7 @@ namespace SetsunaAccess
         public static void Tick()
         {
             if (!Active || Time.frameCount == _startFrame) return; // ignore the frame that started it
+            if (Input.GetKeyDown(KeyCode.Escape)) { Cancel(); return; }
             foreach (var ch in Input.inputString)
             {
                 if (ch == '\b')

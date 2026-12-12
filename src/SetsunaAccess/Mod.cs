@@ -88,7 +88,7 @@ namespace SetsunaAccess
         {
             var ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
             var f2 = Pressed(KeyCode.F2);
-            if (f2 && ctrl)
+            if (f2 && ctrl && !Settings.Open)
             {
                 if (TextEntry.Active) TextEntry.Cancel(); else Field.RenameSelected();
                 return;
