@@ -20,6 +20,12 @@ namespace SetsunaAccess
         private static readonly List<string> _hud = new List<string>();
         private static bool _pendingStart;
         private static string _enemySkill;  // named enemy attack, put before its damage report
+        private static float _enemySkillAt;
+        // A new turn's announcement waits a moment: the game moves the cursor itself in the next frames (remembered
+        // command, combo partner), and each move interrupted the name and HP before they were heard.
+        private static int _turnPending = -1;
+        private static float _turnAt;
+        private static UiBattleWindow _turnWin;
         private static readonly Dictionary<BattleCharacter, ELEMENT> _element = new Dictionary<BattleCharacter, ELEMENT>();
 
         // ---- lifecycle ------------------------------------------------------------------
@@ -31,6 +37,7 @@ namespace SetsunaAccess
             _hud.Clear();
             _element.Clear();
             _enemySkill = null;
+            _turnPending = -1;
             if (!isFirst) _pendingStart = true;
         }
 
@@ -44,11 +51,21 @@ namespace SetsunaAccess
                     if (c != null && c.IsLiveEnemy) names.Add(Name(c));
                 Speech.Say(Strings.BattleStart(string.Join(", ", names.ToArray())), false);
             }
+            if (_turnPending >= 0 && Time.unscaledTime - _turnAt >= 0.15f)
+            {
+                var player = _turnPending;
+                _turnPending = -1;
+                var line = CommandLine(_turnWin, player);
+                var c = Chara(player);
+                if (line != null && c != null) Speech.Say(Name(c) + ", " + Vitals(c) + ". " + line);
+            }
+            if (_enemySkill != null && Time.unscaledTime - _enemySkillAt > 3f) _enemySkill = null; // its hit never popped up
             if (_hud.Count > 0)
             {
                 var report = string.Join(", ", _hud.ToArray());
                 if (_enemySkill != null) report = _enemySkill + ": " + report;
-                Speech.Say(report, false);
+                // Always: a multi-hit tech pops the same "Muffy 12 damage" per hit, and the repeat filter ate them.
+                Speech.SayAlways(report, false);
                 _hud.Clear();
                 _enemySkill = null;
             }
@@ -59,9 +76,27 @@ namespace SetsunaAccess
         public static void OnCommandCursor(UiBattleWindow win)
         {
             var player = Reflect.Int(win, "nowPlayerIndex");
+            if (player != _announcedPlayer || _turnPending == player)
+            {
+                // New turn: say who, then wherever the cursor has settled (LateTick).
+                if (CommandLine(win, player) == null) return;
+                _announcedPlayer = player;
+                _turnPending = player;
+                _turnAt = Time.unscaledTime;
+                _turnWin = win;
+                return;
+            }
+            var line = CommandLine(win, player);
+            if (line != null) Speech.Say(line);
+        }
+
+        /// <summary>"Attack, 1 of 3" for the open command menu, or null when that player's menu isn't open.</summary>
+        private static string CommandLine(UiBattleWindow win, int player)
+        {
+            if (win == null || Reflect.Int(win, "nowPlayerIndex") != player) return null;
             var command = Reflect.Int(win, "nowCommandIndex");
             var panel = Reflect.Get<UiBattlePlayerCommand>(win, "uiBattlePlayerCommand");
-            if (panel == null || player < 0 || !panel.IsActive(player)) return;
+            if (panel == null || player < 0 || !panel.IsActive(player)) return null;
 
             var labels = new List<string>();
             var list = Reflect.Get<IList>(panel, "battleCommandList");
@@ -69,15 +104,7 @@ namespace SetsunaAccess
                 foreach (var cmd in list)
                     if (Reflect.Get<bool>(cmd, "enable")) labels.Add(Ui.Read(Reflect.Get<Text>(cmd, "text")));
             var label = command >= 0 && command < labels.Count ? labels[command] : "";
-            var line = Strings.Item(label, command, labels.Count);
-
-            if (player != _announcedPlayer)
-            {
-                _announcedPlayer = player;
-                var c = Chara(player);
-                if (c != null) line = Name(c) + ", " + Vitals(c) + ". " + line;
-            }
-            Speech.Say(line);
+            return Strings.Item(label, command, labels.Count);
         }
 
         public static void OnSetActiveCommand(UiBattleWindow win, int playerIndex, bool active)
@@ -141,6 +168,8 @@ namespace SetsunaAccess
             if (item == null) return;
 
             var label = Ui.ReadAll(item.transform);
+            // The first cursor call comes before the list is switched on: its texts are there but inactive.
+            if (label.Length == 0) label = Ui.ReadAll(item.transform, true);
             var skill = default(SkillData);
             var isSkill = Reflect.Int(list, "listType") == (int)UiBattleScrollList.LIST_TYPE.SKILL && item.GetSkillData(out skill);
             // The row shows the spritnite's name, which some combos don't have: use the skill's own name.
@@ -185,10 +214,12 @@ namespace SetsunaAccess
         {
             var name = TextClean.Clean(text);
             Dialogue.Suppress(text);
-            if (!isEnemy) { Speech.Say(name, false); return; }
+            _announcedPlayer = -1; // after any action, the next command menu says whose turn it is again
+            if (!isEnemy) { _enemySkill = null; Speech.Say(name, false); return; }
             // Interrupts: queued, the next menu arrow cut it off before it was heard.
             if (Settings.EnemyAttacks) Speech.Say(Strings.EnemySkill(name), true);
             _enemySkill = name;
+            _enemySkillAt = Time.unscaledTime;
         }
 
         /// <summary>BattleCharacter.Damage runs just before the number pops up: remember the hit's element.</summary>
@@ -209,6 +240,17 @@ namespace SetsunaAccess
             return string.Join(" ", parts.ToArray());
         }
 
+        /// <summary>Postfix of UiBattleWindow.ShowAutoSetsunaSystemMessage: read from the data (the UI shows it a
+        /// moment later, after any message still on screen, so reading the UI repeated the previous one).</summary>
+        public static void OnAutoSetsuna(AutoSetsunaSystemData data)
+        {
+            if (data == null) return;
+            var line = TextClean.Clean(data.name);
+            var desc = TextClean.Clean(data.description);
+            if (desc.Length > 0) line = line.Length > 0 ? line + ". " + desc : desc;
+            if (line.Length > 0) Speech.Say(line, false);
+        }
+
         public static void OnSkillMessage(string text)
         {
             Dialogue.Suppress(text);
@@ -218,9 +260,9 @@ namespace SetsunaAccess
         public static void OnSetsunaGauge(int playerIndex, int stock)
         {
             int old;
-            _stock.TryGetValue(playerIndex, out old);
+            var known = _stock.TryGetValue(playerIndex, out old);
             _stock[playerIndex] = stock;
-            if (stock > old)
+            if (known && stock > old)
             {
                 var c = Chara(playerIndex);
                 if (c != null) Speech.Say(Strings.MomentumCharged(Name(c), stock), false);

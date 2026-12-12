@@ -16,21 +16,30 @@ namespace SetsunaAccess
         public static void OnOpen(UiResultWindow win)
         {
             _win = win;
-            _lastState = -1;
+            // The window keeps its state from the last battle until Open resets it a moment later: start from it,
+            // so a leftover ChackSublimation isn't read as new.
+            _lastState = (int)win.state;
             _gameOver = false;
+            PendingHelp = null;
         }
+
+        /// <summary>Prefix of UiResultWindow.PlayGameOver (only when it will really play).</summary>
+        public static void OnGameOver(UiResultWindow win)
+        {
+            if (win.IsGameOver || _gameOver) return;
+            _gameOver = true;
+            string text = null;
+            try { text = TextClean.Clean(UiCommon.GetGameOverText()); } catch { }
+            Speech.Say(string.IsNullOrEmpty(text) ? Strings.GameOver : Strings.GameOver + " " + text);
+        }
+
+        /// <summary>The Flux screen's help, said after its title (queued before it, the title cut it off).</summary>
+        public static string PendingHelp;
 
         public static void Tick()
         {
             if (_win == null) return;
             if (!_win.gameObject.activeInHierarchy) { _win = null; return; }
-
-            if (_win.IsGameOver && !_gameOver)
-            {
-                _gameOver = true;
-                var go = Reflect.Get<Component>(_win, "gameOverObject");
-                Speech.Say(go != null ? Ui.ReadAll(go.transform) : Strings.GameOver);
-            }
 
             var state = (int)_win.state;
             if (state == _lastState) return;
@@ -58,6 +67,7 @@ namespace SetsunaAccess
                 {
                     var bar = Reflect.Get<GameObject>(_win, "sub_messageBar");
                     if (bar != null) Speech.Say(Ui.ReadAll(bar.transform));
+                    if (PendingHelp != null) { Speech.Say(PendingHelp, false); PendingHelp = null; }
                     Focus.QueueNext();
                     break;
                 }

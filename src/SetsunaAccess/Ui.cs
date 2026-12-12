@@ -40,11 +40,14 @@ namespace SetsunaAccess
         }
 
         /// <summary>All active, non-empty Texts under a transform, in hierarchy order, joined with ", ".</summary>
-        public static string ReadAll(Transform root)
+        public static string ReadAll(Transform root) { return ReadAll(root, false); }
+
+        /// <param name="includeInactive">Also Texts under inactive objects (a list filled before it's shown).</param>
+        public static string ReadAll(Transform root, bool includeInactive)
         {
             if (root == null) return "";
             var sb = new System.Text.StringBuilder();
-            foreach (var t in root.GetComponentsInChildren<Text>())
+            foreach (var t in root.GetComponentsInChildren<Text>(includeInactive))
             {
                 if (!t.enabled) continue;
                 var s = TextClean.Clean(t.text);

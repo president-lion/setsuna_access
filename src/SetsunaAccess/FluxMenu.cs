@@ -31,7 +31,8 @@ namespace SetsunaAccess
         public static void OnOpen(bool open)
         {
             if (!open) return;
-            Speech.Say(Strings.FluxHelp(Strings.KeyName(InputManager.GetKeyBoardSetting(InputManager.InputKey.InputKey_Cross).ToString())), false);
+            // Results.Tick says it after the screen's title on the next frame.
+            Results.PendingHelp = Strings.FluxHelp(Strings.KeyName(InputManager.GetKeyBoardSetting(InputManager.InputKey.InputKey_Cross).ToString()));
         }
     }
 }

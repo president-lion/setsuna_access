@@ -109,6 +109,8 @@ namespace SetsunaAccess
 
             // Battle results.
             Hook(h, typeof(UiResultWindow), "Open", prefix: nameof(Result_Open));
+            // Game over doesn't go through Open: it plays on the result window directly.
+            Hook(h, typeof(UiResultWindow), "PlayGameOver", prefix: nameof(Result_GameOver));
 
             // Tutorials and map pictures.
             Hook(h, typeof(GuiManager), "ShowMap", prefix: nameof(Tutorial_Prefix));
@@ -465,6 +467,7 @@ namespace SetsunaAccess
         }
 
         private static void Result_Open(UiResultWindow __instance) { Guard("Result", () => Results.OnOpen(__instance)); }
+        private static void Result_GameOver(UiResultWindow __instance) { Guard("Result.GameOver", () => Results.OnGameOver(__instance)); }
 
         private static void Tutorial_Prefix(string _titleId, string _messageId)
         {
@@ -558,13 +561,9 @@ namespace SetsunaAccess
 
         private static void Battle_MomentumWindow() { if (Settings.MomentumTone) Guard("Battle.Momentum", Tones.Momentum); }
 
-        private static void Battle_AutoSetsuna(UiBattleWindow __instance)
+        private static void Battle_AutoSetsuna(AutoSetsunaSystemData autoSetsunaSysData)
         {
-            Guard("Battle.AutoSetsuna", () =>
-            {
-                var msg = Reflect.Get<UnityEngine.Component>(__instance, "uiBattleAutoSetsunaMsg");
-                if (msg != null) Speech.Say(Ui.ReadAll(msg.transform), false);
-            });
+            Guard("Battle.AutoSetsuna", () => Battle.OnAutoSetsuna(autoSetsunaSysData));
         }
 
         private static void Battle_Gauge(int playerIndex, ref ActiveTimeParam atParam)
