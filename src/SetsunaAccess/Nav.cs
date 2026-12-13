@@ -389,35 +389,101 @@ namespace SetsunaAccess
         /// </summary>
         public static Vector3 Slide(Vector3 pos, Vector3 dir)
         {
+            bool deflected;
+            return Steer(pos, dir, null, out deflected);
+        }
+
+        // Turning toward a clear way, in this order of angles from the wanted direction (the side the wall's slope
+        // points to is tried first).
+        private static readonly float[] SteerAngles = { 20f, 40f, 60f, 80f, 100f };
+
+        /// <summary>
+        /// Walk-to steering, ahead of time. The game has no wall sliding of its own: PlayerControl.WalkUpdate casts a
+        /// ray 0.3 m up along the facing and, on a hit, puts the party on the wall and stops, and a body overlapping
+        /// the ground layer can't move at all. So a wall must be avoided before it's touched, not slid along after.
+        /// The wanted direction is tested over the next ~0.9 m; when it's blocked, the nearest clear direction
+        /// (alternating sides, wall-slide side first) is taken, and failing all of them the slide along the wall.
+        /// The walk's own target (a person, a chest) is never an obstacle: steering round it, it never arrived.
+        /// deflected = the wanted direction was blocked (walk-to slows to a walk then).
+        /// </summary>
+        public static Vector3 Steer(Vector3 pos, Vector3 dir, Transform target, out bool deflected)
+        {
             Prepare();
+            deflected = false;
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 0.0001f) return dir;
+            dir.Normalize();
+            RaycastHit wall;
+            if (!AheadBlocked(pos, dir, 0.9f, target, out wall)) return dir;
+            deflected = true;
+            var n = wall.normal; n.y = 0f;
+            Vector3 slide;
+            if (n.sqrMagnitude < 0.01f) slide = Vector3.Cross(Vector3.up, dir);
+            else
+            {
+                n.Normalize();
+                slide = dir - n * Vector3.Dot(dir, n);
+                if (slide.sqrMagnitude < 0.05f) slide = Vector3.Cross(Vector3.up, n); // head-on: pick a side
+                slide.Normalize();
+            }
+            // Euler(0, +a) turns right (+Z toward +X); Cross(dir, slide).y > 0 means the slide side is the right.
+            var first = Vector3.Cross(dir, slide).y > 0f ? 1f : -1f;
+            foreach (var a in SteerAngles)
+                for (var s = 0; s < 2; s++)
+                {
+                    var angle = a * (s == 0 ? first : -first);
+                    var cand = Quaternion.Euler(0f, angle, 0f) * dir;
+                    if (!AheadBlocked(pos, cand, 0.9f, target, out wall)) return cand;
+                }
+            return slide;
+        }
+
+        /// <summary>The collider belongs to the walk's target (on it, or on the object it hangs from).</summary>
+        private static bool IsTarget(Collider c, Transform target)
+        {
+            return target != null && c != null && (c.transform.IsChildOf(target) || target.IsChildOf(c.transform) && c.transform.parent != null);
+        }
+
+        /// <summary>
+        /// Would the party bump within dist going dir: the game's own 0.3 m ray, and a body-width sweep at knee to
+        /// waist height, against upright ground-layer faces and walls/people. Slopes (faces pointing up) are walked
+        /// up by the game and don't count; a ramp read as a wall turned the party into the rocks (Mysleigh Woods).
+        /// </summary>
+        private static bool AheadBlocked(Vector3 pos, Vector3 dir, float dist, Transform target, out RaycastHit wall)
+        {
             var r = Radius() * 0.8f;
-            // Only upright faces are walls. A ramp ahead (Mysleigh Woods, ~30 degrees) meets the sphere too, and its
-            // normal points straight back, so the old test read it as a head-on wall and steered sideways into the
-            // rocks beside the ramp; the game itself walks up it fine.
             var found = false;
-            var best = new RaycastHit();
-            foreach (var h in Physics.SphereCastAll(pos + Vector3.up * 0.6f, r, dir, 0.6f, _groundMask | _blockMask, QueryTriggerInteraction.Ignore))
+            wall = new RaycastHit();
+            RaycastHit low;
+            if (Physics.Raycast(pos + Vector3.up * 0.3f, dir, out low, BodyRadius() + dist * 0.5f, _groundMask, QueryTriggerInteraction.Ignore)
+                && Mathf.Abs(low.normal.y) < 0.35f && !IsTarget(low.collider, target))
+            {
+                wall = low;
+                found = true;
+            }
+            foreach (var h in Physics.SphereCastAll(pos + Vector3.up * 0.6f, r, dir, dist, _groundMask | _blockMask, QueryTriggerInteraction.Ignore))
             {
                 var isBlock = (_blockMask & (1 << h.collider.gameObject.layer)) != 0;
-                if (!isBlock && (h.distance <= 0f || Mathf.Abs(h.normal.y) >= 0.35f)) continue;
-                if (!found || h.distance < best.distance) { best = h; found = true; }
+                if (IsTarget(h.collider, target)) continue;
+                if (h.distance <= 0f) continue; // already overlapping (the floor, or a wall we're against): no direction
+                if (!isBlock && Mathf.Abs(h.normal.y) >= 0.35f) continue;
+                if (!found || h.distance < wall.distance) { wall = h; found = true; }
             }
-            if (!found) return dir;
-            var n = best.normal; n.y = 0f;
-            if (n.sqrMagnitude < 0.01f) return dir;
-            n.Normalize();
-            var slide = dir - n * Vector3.Dot(dir, n);
-            if (slide.sqrMagnitude < 0.05f) slide = Vector3.Cross(Vector3.up, n); // head-on: pick a side
-            return slide.normalized;
+            return found;
         }
 
         /// <summary>Index of the farthest route point (within lookAhead points) reachable straight from pos.</summary>
-        public static int LookAhead(List<Vector3> route, int fromIndex, Vector3 pos, int lookAhead = 24)
+        public static int LookAhead(List<Vector3> route, int fromIndex, Vector3 pos, int lookAhead = 16)
         {
             var best = Mathf.Min(fromIndex + 1, route.Count - 1);
             var end = Mathf.Min(route.Count - 1, fromIndex + lookAhead);
             for (var i = end; i > fromIndex; i--)
+            {
+                // Aim no more than about 6 m ahead: a far aim point leaves the route's middle for a long diagonal.
+                var d = route[i] - pos; d.y = 0f;
+                if (d.magnitude > 6f) continue;
                 if (StraightClear(pos, route[i])) return i;
+            }
             return best;
         }
 
@@ -936,7 +1002,13 @@ namespace SetsunaAccess
             return MapData.IsWorldMap(SceneManager.CurrentFloorInfo == null ? null : SceneManager.CurrentFloorInfo.id) ? 0.32f : 0.22f;
         }
 
-        /// <summary>Walkable in a straight line: nothing in the way at body height, and no steps too big along it.</summary>
+        /// <summary>
+        /// Walkable in a straight line with the whole body, by the same rules the route was planned with. This is
+        /// the corner-cutting test (LookAhead): it used to be one thin knee-height line against the ground layer,
+        /// so a shortcut 10 cm from a rock face passed and the half-metre body scraped along it (the "walked a step
+        /// the probes refuse ... 0.3 m away" lines in every cave log). Now every square the line crosses must have
+        /// room for the body (Clear, or walked), and two more knee lines at the body's edges must miss upright faces.
+        /// </summary>
         private static bool StraightClear(Vector3 a, Vector3 b)
         {
             var flat = b - a;
@@ -948,17 +1020,35 @@ namespace SetsunaAccess
             var dir = flat / dist;
             if (Physics.SphereCast(origin, r, dir, out _hit, dist, _blockMask, QueryTriggerInteraction.Ignore)) return false;
             if (Physics.Linecast(a + Vector3.up * WallCheckHeight, b + Vector3.up * WallCheckHeight, _groundMask)) return false;
+            var side = Vector3.Cross(Vector3.up, dir) * (r * 0.9f);
+            if (EdgeLineHitsWall(a + side, b + side) || EdgeLineHitsWall(a - side, b - side)) return false;
             var y = a.y;
-            for (var t = CellSize; t < dist; t += CellSize)
+            var prev = ToCell(a);
+            for (var t = CellSize * 0.5f; t < dist; t += CellSize * 0.5f)
             {
                 var q = a + dir * t;
                 int x = Mathf.FloorToInt(q.x / CellSize), z = Mathf.FloorToInt(q.z / CellSize);
                 var gy = Ground(x, z, y);
                 if (float.IsNaN(gy) || gy > y + MaxRise || gy < y - MaxDrop) return false;
-                if (Learned(CellAt(x, z, gy), y, gy)) return false;
+                var c = CellAt(x, z, gy);
+                if (Learned(c, y, gy)) return false;
+                // The player's own square may be tight (they're standing near a wall): judge the squares ahead.
+                if (t > 0.4f && !c.Equals(prev) && !_walked.Contains(c) && !Clear(c, gy)) return false;
+                prev = c;
                 y = gy;
             }
             return true;
+        }
+
+        /// <summary>A knee-height line along the body's edge meets an upright ground-layer face (slopes don't count).</summary>
+        private static bool EdgeLineHitsWall(Vector3 a, Vector3 b)
+        {
+            var p = a + Vector3.up * WallCheckHeight;
+            var q = b + Vector3.up * WallCheckHeight;
+            RaycastHit h;
+            if (Physics.Linecast(p, q, out h, _groundMask, QueryTriggerInteraction.Ignore) && Mathf.Abs(h.normal.y) < 0.35f) return true;
+            if (Physics.Linecast(q, p, out h, _groundMask, QueryTriggerInteraction.Ignore) && Mathf.Abs(h.normal.y) < 0.35f) return true;
+            return false;
         }
 
         private static RaycastHit _hit;

@@ -223,17 +223,22 @@ namespace SetsunaAccess
             // ...but only when the route itself is about that short: a doorway round a corner inside a house is
             // 3 m away in a straight line and 11 m on foot.
             var intoExit = _arrive <= 0.25f && d.magnitude < 3.5f && (!routed || left < d.magnitude + 1f);
+            var careful = false;
             if (Time.time < _backUntil) dir = -_backDir;                       // backing off a wall
             else if (Time.time < _detourUntil) dir = Quaternion.Euler(0f, _detourAngle, 0f) * dir;
             else if (intoExit) dir = d.normalized;
-            else dir = Nav.Slide(leader.position, dir);                         // slide along walls
+            else dir = Nav.Steer(leader.position, dir, _target, out careful);   // turn away from walls before touching them
+            // The party moves along its facing (WalkUpdate), so a sharp turn at a run swings wide into the wall.
+            var facing = leader.forward; facing.y = 0f;
+            if (facing.sqrMagnitude > 0.01f && Vector3.Angle(facing, dir) > 40f) careful = true;
 
             var cam = MainCameraControl.cameraTransform;
             var right = cam.right; right.y = 0f; right.Normalize();
             var fwd = Vector3.Cross(right, Vector3.up).normalized;
             var stick = UiCommon.StickInputValue;
             // Walk (not run) for the last couple of meters so the stop is precise.
-            var speed = d.magnitude < 2.5f ? 0.5f : 1f;
+            // Also walk while steering round something or turning hard.
+            var speed = d.magnitude < 2.5f || careful ? 0.5f : 1f;
             _h.SetValue(input, Vector3.Dot(dir, right) * stick * speed);
             _v.SetValue(input, Vector3.Dot(dir, fwd) * stick * speed);
         }

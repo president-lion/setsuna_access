@@ -178,7 +178,7 @@ namespace SetsunaAccess
 
             if (now >= _aimAt)
             {
-                _aimAt = now + 0.2f;
+                _aimAt = now + 0.1f;
                 _index = Nav.Nearest(_route, pos, _index);
                 var last = _route.Count - 1;
                 // Off the end of the route: the goal itself (e.g. walk on into an exit).
