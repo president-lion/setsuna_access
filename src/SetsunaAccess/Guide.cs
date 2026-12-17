@@ -20,6 +20,9 @@ namespace SetsunaAccess
         private static Vector3 _aim;
         private static float _left;
         private static Nav.RouteJob _job;
+        // The next search must replace the route outright (new target, a bump, strayed off it); otherwise a routine
+        // re-plan keeps the way being walked unless the new one is clearly shorter (see Keep).
+        private static bool _fresh = true, _jobFresh = true;
         private static int _attempt; // 0 full body, 1 looser goal, 2 slim body, 3 lenient (the flood's rules)
 
         /// <summary>A first route is still being worked out (don't call it "no path" yet).</summary>
@@ -103,6 +106,8 @@ namespace SetsunaAccess
             if (route == null) _failures++;
             else { _failures = 0; _hadRoute = true; }
             _job = null;
+            var kept = Keep(route, from);
+            if (kept != null) { NavLog.Line("kept the way being walked"); route = kept; }
             _route = route;
             _index = 0;
             _aimAt = 0f;
@@ -144,12 +149,13 @@ namespace SetsunaAccess
             _job = null;
             _replanAt = 0f;
             _aimAt = 0f;
+            _fresh = true;
         }
 
         public static void Clear() { _target = null; _route = null; _job = null; }
 
         /// <summary>Force a re-plan, e.g. after the scene changed.</summary>
-        public static void Invalidate() { _replanAt = 0f; _aimAt = 0f; }
+        public static void Invalidate() { _replanAt = 0f; _aimAt = 0f; _fresh = true; }
 
         /// <summary>
         /// Where to head from pos right now. Returns false when there's no route (aim = the target itself).
@@ -162,8 +168,11 @@ namespace SetsunaAccess
             if (_target == null) return false;
             var now = Time.unscaledTime;
 
-            if (_job == null && (_route == null ? now >= _replanAt : (now >= _replanAt || Strayed(pos))))
+            var strayed = false;
+            if (_job == null && (_route == null ? now >= _replanAt : (now >= _replanAt || (strayed = Strayed(pos)))))
             {
+                _jobFresh = _fresh || strayed || _route == null;
+                _fresh = false;
                 _attempt = _goodAttempt;
                 _job = StartAttempt(pos, _attempt);
             }
@@ -189,6 +198,36 @@ namespace SetsunaAccess
             aim = _aim;
             distanceLeft = _left;
             return true;
+        }
+
+        /// <summary>
+        /// A routine re-plan for the same target: the rest of the route being walked, if it's no more than a little
+        /// longer than the new one. Two ways round a block of nearly the same length swap places as you walk, and
+        /// each re-plan would send the beacon to the other side and back. Null = take the new route.
+        /// </summary>
+        private static List<Vector3> Keep(List<Vector3> fresh, Vector3 pos)
+        {
+            if (_jobFresh || fresh == null || _route == null || _route.Count < 2) return null;
+            var endA = _route[_route.Count - 1] - fresh[fresh.Count - 1]; endA.y = 0f;
+            if (endA.magnitude > 1.5f) return null;
+            var i = Nav.Nearest(_route, pos, 0);
+            var off = _route[i] - pos; off.y = 0f;
+            if (off.magnitude > 2f) return null;
+            var oldLeft = off.magnitude + Nav.Length(_route, i);
+            if (oldLeft > Nav.Length(fresh, 0) * 1.1f + 2f) return null;
+            var rest = _route.GetRange(i, _route.Count - i);
+            rest.Insert(0, pos);
+            return rest;
+        }
+
+        /// <summary>The way from pos to the target: pos, then the route's points still ahead. Null without a route.</summary>
+        public static List<Vector3> Ahead(Vector3 pos)
+        {
+            if (_route == null) return null;
+            var i = Nav.Nearest(_route, pos, _index);
+            var pts = new List<Vector3> { pos };
+            for (var k = i + 1; k < _route.Count; k++) pts.Add(_route[k]);
+            return pts;
         }
 
         /// <summary>The player is pushing toward <paramref name="dir"/> and not moving: learn the obstacle, re-plan.</summary>

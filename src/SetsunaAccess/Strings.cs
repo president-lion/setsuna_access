@@ -58,7 +58,13 @@ namespace SetsunaAccess
         public const string OptTrails = "Remember paths walked on the world map";
         public const string OptTrailsHelp = "Squares you walk on the world map are saved, so gaps you found by hand become routes for walk to. Off: nothing new is saved or loaded.";
         public const string OptBump = "Bump sound";
-        public const string OptBumpHelp = "A low thud when you push into a wall and don't move.";
+        public const string OptBumpHelp = "A low thud when you push into a wall and don't move, from the side you pushed toward. Once per wall: it sounds again after you move or push another way.";
+        public const string OptRadar = "Wall radar, R";
+        public const string OptRadarHelp = "While you walk, a sound for each of the four directions when what lies that way changes: a knock for a wall close by, a rush of air for an open way, a chime for an exit. Left and right are panned, down is lower. Quiet during walk to. R turns it on and off, Shift R says what is around you.";
+        public const string OptTurns = "Spoken turns";
+        public const string OptTurnsHelp = "With the beacon on, says which way to turn as you reach each bend in the way to the selected object.";
+        public const string OptVolume = "Sound volume";
+        public const string OptVolumeHelp = "Loudness of all the mod's sounds: beacon, radar, bumps and the Momentum beep. Left and right change it by 10 percent.";
         public const string OptDanger = "Spritnite-eaten monster warnings";
         public const string OptDangerHelp = "The scanner says Danger before the strong spritnite-eaten monsters and groups that include one.";
         public const string OptScenes = "Scene descriptions, V";
@@ -111,7 +117,7 @@ namespace SetsunaAccess
         public const string Help =
             "F1 help. Control M accessibility settings, to turn features on and off. F2 frame rate cap, to lower CPU use. Control F2 rename the selected scanner object. Z location. F3 repeat. Page up and page down, previous and next nearby object. " +
             "Control page up and page down, scanner category. Home, where is the selected object. " +
-            "Control home, walk to it; any movement key stops. End, beacon tone toward it. Shift end, show or hide unreachable things. P party status. G gold. N story objective, and selects it. T in battle, whose turn it is. L nearest save point, and selects the way there. V scene descriptions on or off. Control shift E twice, raise the whole party one level. F11 screen text dump.";
+            "Control home, walk to it; any movement key stops. End, beacon tone toward it. Shift end, show or hide unreachable things. P party status. G gold. N story objective, and selects it. T in battle, whose turn it is. L nearest save point, and selects the way there. V scene descriptions on or off. R wall radar on or off, shift R what is around you. Control shift E twice, raise the whole party one level. F11 screen text dump.";
         public static string DefaultName(string name) { return "Default: " + name; }
         public static string Deleted(string text) { return "deleted " + text; }
         public static string NameChosen(string name) { return name + "."; }
@@ -144,6 +150,43 @@ namespace SetsunaAccess
         {
             return "Path " + pathMeters + " meters, head " + direction + " for " + System.Math.Max(1, legMeters) + " meters";
         }
+        public const string RadarOn = "Radar on.", RadarOff = "Radar off.";
+        public static string RadarReading(string walls, string open, string exits)
+        {
+            var parts = new System.Collections.Generic.List<string>();
+            if (walls.Length > 0) parts.Add("Wall " + walls);
+            if (open.Length > 0) parts.Add("open " + open);
+            if (exits.Length > 0) parts.Add("exit " + exits);
+            return parts.Count == 0 ? "Nothing close." : string.Join(", ", parts.ToArray()) + ".";
+        }
+        public static string ListAnd(System.Collections.Generic.List<string> items)
+        {
+            if (items.Count == 0) return "";
+            if (items.Count == 1) return items[0];
+            return string.Join(", ", items.GetRange(0, items.Count - 1).ToArray()) + " and " + items[items.Count - 1];
+        }
+        /// <summary>Spoken at a bend in the guided way.</summary>
+        public static string TurnNow(string direction) { return "Turn " + direction; }
+        /// <summary>The way as legs: "Path 14 meters: up 5, then left 6, then up 3".</summary>
+        public static string PathLegs(int pathMeters, System.Collections.Generic.List<string> legs)
+        {
+            return "Path " + pathMeters + " meters: " + string.Join(", then ", legs.ToArray());
+        }
+        public static string Leg(string direction, int meters) { return direction + " " + System.Math.Max(1, meters); }
+        public const string SoundsReadme =
+            "Setsuna Access sounds\n" +
+            "=====================\n\n" +
+            "Put your own WAV files in this folder to replace the mod's sounds. Name each one after the sound it replaces.\n" +
+            "The mod notices a new or changed file within two seconds; no restart needed. Delete the file to get the original back.\n" +
+            "Any WAV works: 8, 16, 24 or 32-bit, or float, any sample rate, mono or stereo (stereo is mixed to mono, because the mod pans each sound itself).\n" +
+            "Keep them short and without silence at the start: radar sounds play as you walk, and a slow start sounds late.\n\n" +
+            "beacon.wav      the beacon toward the selected object (End). Played higher when the way is up the screen, lower when down, panned left and right.\n" +
+            "wall.wav        bumping into something you can't walk through. Panned toward the side you pushed.\n" +
+            "momentum.wav    the Momentum timing window in battle.\n" +
+            "radar_wall.wav  radar: a wall close by in that direction.\n" +
+            "radar_open.wav  radar: the way opens up in that direction.\n" +
+            "radar_exit.wav  radar: an exit of this area lies that way.\n\n" +
+            "Radar sounds are panned left and right for those directions, played as they are for up, and a little lower for down.\n";
         public const string SaveFromMenuHere = "You can save from the menu here on the world map.";
         public const string NoSaveOnAirship = "You can't save on the airship. Land on the world map, then save from the menu.";
         public const string NothingHere = "Nothing here.";

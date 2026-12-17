@@ -472,6 +472,33 @@ namespace SetsunaAccess
             return found;
         }
 
+        /// <summary>
+        /// How far the party can walk from pos along dir before it touches something solid (capped at max): the
+        /// game's own 0.3 m stopping ray and a body-width sweep, against upright rock faces and walls. People and
+        /// monsters don't count (they move), nor slopes the game walks up, nor ledges (the game walks off those).
+        /// </summary>
+        public static float FreeAhead(Vector3 pos, Vector3 dir, float max)
+        {
+            Prepare();
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 0.0001f) return max;
+            dir.Normalize();
+            var body = BodyRadius();
+            var free = max;
+            RaycastHit low;
+            if (Physics.Raycast(pos + Vector3.up * 0.3f, dir, out low, max + body, _groundMask, QueryTriggerInteraction.Ignore)
+                && Mathf.Abs(low.normal.y) < 0.35f)
+                free = Mathf.Min(free, Mathf.Max(0f, low.distance - body));
+            var walls = _groundMask | LayerMask.GetMask("HitWall");
+            foreach (var h in Physics.SphereCastAll(pos + Vector3.up * 0.6f, body * 0.8f, dir, max, walls, QueryTriggerInteraction.Ignore))
+            {
+                if (h.distance <= 0f) continue;
+                if ((_groundMask & (1 << h.collider.gameObject.layer)) != 0 && Mathf.Abs(h.normal.y) >= 0.35f) continue;
+                free = Mathf.Min(free, h.distance);
+            }
+            return free;
+        }
+
         /// <summary>Index of the farthest route point (within lookAhead points) reachable straight from pos.</summary>
         public static int LookAhead(List<Vector3> route, int fromIndex, Vector3 pos, int lookAhead = 16)
         {

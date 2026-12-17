@@ -13,6 +13,9 @@
     <Compile Include="..\..\src\SetsunaAccess\Strings.cs" Link="Linked\Strings.cs" />
     <Compile Include="..\..\src\SetsunaAccess\Cpk.cs" Link="Linked\Cpk.cs" />
     <Compile Include="..\..\src\SetsunaAccess\GridPath.cs" Link="Linked\GridPath.cs" />
+    <Compile Include="..\..\src\SetsunaAccess\RadarLogic.cs" Link="Linked\RadarLogic.cs" />
+    <Compile Include="..\..\src\SetsunaAccess\RouteShape.cs" Link="Linked\RouteShape.cs" />
+    <Compile Include="..\..\src\SetsunaAccess\Wav.cs" Link="Linked\Wav.cs" />
   </ItemGroup>
 
   <ItemGroup>

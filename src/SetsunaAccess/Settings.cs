@@ -32,6 +32,10 @@ namespace SetsunaAccess
         public static bool HideUnreachable { get { return Get(_hide); } set { Set(_hide, value); } }
         public static bool Trails { get { return Get(_trails); } }
         public static bool BumpSound { get { return Get(_bump); } }
+        public static bool Radar { get { return Get(_radar); } set { Set(_radar, value); } }
+        public static bool TurnPrompts { get { return Get(_turns); } }
+        /// <summary>Loudness of every mod sound, 0..2.</summary>
+        public static float CueVolume { get { return _volume == null ? 1f : _volume.Value / 100f; } }
         // Field
         public static bool DangerWarnings { get { return Get(_danger); } }
         public static bool SceneDescriptions { get { return Get(_scenes); } set { Set(_scenes, value); } }
@@ -49,7 +53,9 @@ namespace SetsunaAccess
         public static bool CpuGuard { get { return Get(_cpu); } }
 
         private static MelonPreferences_Entry<bool> _walkTo, _objective, _hints, _beacon, _hide, _trails, _bump, _danger, _scenes,
-            _bridges, _momentum, _ready, _hud, _enemy, _positions, _descriptions, _equipped, _cpu;
+            _bridges, _momentum, _ready, _hud, _enemy, _positions, _descriptions, _equipped, _cpu,
+            _radar, _turns;
+        private static MelonPreferences_Entry<int> _volume;
 
         public static void Init()
         {
@@ -61,6 +67,15 @@ namespace SetsunaAccess
             _hide = Add("HideUnreachable", true, Strings.OptHide, Strings.OptHideHelp);
             _trails = Add("Trails", true, Strings.OptTrails, Strings.OptTrailsHelp);
             _bump = Add("BumpSound", true, Strings.OptBump, Strings.OptBumpHelp);
+            _radar = Add("Radar", true, Strings.OptRadar, Strings.OptRadarHelp);
+            _turns = Add("TurnPrompts", true, Strings.OptTurns, Strings.OptTurnsHelp);
+            _volume = _cat.CreateEntry("SoundVolume", 100, Strings.OptVolume);
+            _options.Add(new Option
+            {
+                Label = Strings.OptVolume, Help = Strings.OptVolumeHelp,
+                Value = () => Strings.Percent(_volume.Value),
+                Change = step => { _volume.Value = Mathf.Clamp(_volume.Value + step * 10, 0, 200); Save(); Tones.Cue(Sounds.RadarWall, 0f, 1f, 1f); }
+            });
             _danger = Add("DangerWarnings", true, Strings.OptDanger, Strings.OptDangerHelp);
             _scenes = Add("SceneDescriptions", true, Strings.OptScenes, Strings.OptScenesHelp);
             _bridges = Add("BridgeAnnouncements", true, Strings.OptBridges, Strings.OptBridgesHelp);

@@ -223,9 +223,66 @@ namespace SetsunaAccess
             Vector3 aim;
             float left;
             if (!Guide.Aim(player.position, out aim, out left)) return Strings.NoPath;
-            Vector2 screen;
-            var leg = Relative(player.position, aim, out screen);
-            return Strings.PathInfo(Mathf.RoundToInt(left), Strings.Direction(Octant(screen)), Mathf.RoundToInt(leg));
+            var ahead = Guide.Ahead(player.position);
+            if (ahead == null || ahead.Count < 2)
+            {
+                Vector2 screen;
+                var leg = Relative(player.position, aim, out screen);
+                return Strings.PathInfo(Mathf.RoundToInt(left), Strings.Direction(Octant(screen)), Mathf.RoundToInt(leg));
+            }
+            // The way as its main stretches: "Path 14 meters: up 5, then left 6, then up 3" (at most four).
+            var pts = ScreenPoints(ahead);
+            var legs = RouteShape.Legs(pts, RouteShape.Bends(pts, 0.6f), 1f);
+            var words = new List<string>();
+            for (var i = 0; i < legs.Count && i < 4; i++) words.Add(Strings.Leg(Strings.Direction(legs[i].Octant), Mathf.RoundToInt(legs[i].Length)));
+            return Strings.PathLegs(Mathf.RoundToInt(left), words);
+        }
+
+        /// <summary>World points as screen-plane points (x right, y up the screen), for RouteShape.</summary>
+        private static List<RouteShape.P> ScreenPoints(List<Vector3> world)
+        {
+            var right = MainCameraControl.cameraTransform.right; right.y = 0f; right.Normalize();
+            var fwd = Vector3.Cross(right, Vector3.up).normalized;
+            var pts = new List<RouteShape.P>(world.Count);
+            foreach (var w in world) pts.Add(new RouteShape.P(Vector3.Dot(w, right), Vector3.Dot(w, fwd)));
+            return pts;
+        }
+
+        // Spoken turns: the bend being walked toward, and the last one spoken (a re-plan mustn't say it twice).
+        private static Vector3 _turnSaidAt = new Vector3(float.MaxValue, 0f, 0f);
+        private static Transform _turnTarget;
+        private static float _turnCheck;
+
+        /// <summary>
+        /// With the beacon guiding (not walk-to), say the new direction on reaching a bend in the way: within
+        /// 1.5 m of a real bend whose next stretch goes another way for at least a metre.
+        /// </summary>
+        private static void TurnTick(Transform player, Transform target)
+        {
+            var now = Time.unscaledTime;
+            if (now < _turnCheck) return;
+            _turnCheck = now + 0.15f;
+            if (target != _turnTarget) { _turnTarget = target; _turnSaidAt = new Vector3(float.MaxValue, 0f, 0f); }
+            var ahead = Guide.Ahead(player.position);
+            if (ahead == null || ahead.Count < 3) return;
+            var pts = ScreenPoints(ahead);
+            var bends = RouteShape.Bends(pts, 0.6f);
+            if (bends.Count < 3) return;
+            // bends[0] is the player; bends[1] the next bend, bends[2] where the stretch after it leads.
+            var bend = ahead[bends[1]];
+            var to = bend - player.position; to.y = 0f;
+            if (to.magnitude > 1.5f) return;
+            var saidGap = bend - _turnSaidAt; saidGap.y = 0f;
+            if (saidGap.magnitude < 1.5f) return;
+            var before = pts[bends[1]] - pts[bends[0]];
+            var after = pts[bends[2]] - pts[bends[1]];
+            if (after.Length < 1f) return;
+            var newDir = RouteShape.Octant(after);
+            // At the bend the stretch so far can be too short to show its direction: compare with the facing then.
+            var oldDir = before.Length >= 0.5f ? RouteShape.Octant(before) : -1;
+            if (oldDir == newDir) return;
+            _turnSaidAt = bend;
+            Speech.Say(Strings.TurnNow(Strings.Direction(newDir)), false);
         }
 
         public static void WalkToSelected()
@@ -253,6 +310,10 @@ namespace SetsunaAccess
         // Bump detection: the player is pushing a direction but the leader isn't moving.
         private static Vector3 _bumpPos;
         private static float _bumpSince = -1f, _nextBump;
+        // One thud per wall: re-armed by letting go, pushing another way or moving on.
+        private static bool _bumpArmed = true;
+        private static Vector2 _bumpInput;
+        private static Vector3 _bumpAt;
 
         private static void BumpTick()
         {
@@ -274,7 +335,10 @@ namespace SetsunaAccess
                 if (members[0].isFallFromCliff) Nav.BreakTrail();
                 else Nav.TrackWalked(leader.position);
             }
-            if (leader == null || !pushing) { _bumpSince = -1f; return; }
+            if (leader == null || !pushing) { _bumpSince = -1f; _bumpArmed = true; return; }
+            var input = new Vector2(InputManager.Horizontal, InputManager.Vertical);
+            // Pushing another way, or walking on from where it sounded: the next wall is a new one.
+            if (!_bumpArmed && (Vector2.Angle(input, _bumpInput) > 45f || (leader.position - _bumpAt).magnitude > 0.3f)) _bumpArmed = true;
 
             var now = Time.unscaledTime;
             if (_bumpSince < 0f) { _bumpSince = now; _bumpPos = leader.position; return; }
@@ -284,8 +348,16 @@ namespace SetsunaAccess
             moved.y = 0f;
             if (moved.magnitude < 0.08f && now >= _nextBump)
             {
-                if (Settings.BumpSound) Tones.Bump();
-                _nextBump = now + 0.55f; // wall.wav is half a second; let it finish
+                if (Settings.BumpSound && _bumpArmed)
+                {
+                    // From the side pushed toward; a little lower pushing down the screen.
+                    var dirIn = input.normalized;
+                    Tones.Bump(Mathf.Clamp(dirIn.x, -1f, 1f) * 0.9f, dirIn.y < -0.5f ? 0.85f : 1f);
+                    _bumpArmed = false;
+                    _bumpInput = input;
+                    _bumpAt = leader.position;
+                }
+                _nextBump = now + 0.55f;
                 // Teach the route finder about whatever is here, so the beacon stops pointing into it.
                 if (Guide.Target != null && !AutoWalk.Active)
                 {
@@ -308,7 +380,7 @@ namespace SetsunaAccess
             // While walking, the beacon points along the walk (one Guide target: two would reset each other's route).
             var target = AutoWalk.Active ? AutoWalk.Target : _selected;
             var arrive = AutoWalk.Active ? AutoWalk.ArriveRadius : ArriveRadius(_selectedKind);
-            if (!Settings.Beacon || target == null || Time.unscaledTime < _nextBeep) return;
+            if (!Settings.Beacon || target == null) return;
             if (!InField() || !target.gameObject.activeInHierarchy) return;
             var gs = GameManager.NowGameState;
             if (gs != GAME_STATE.FIELD && gs != GAME_STATE.WORLD) return;
@@ -321,6 +393,8 @@ namespace SetsunaAccess
             Vector3 aim;
             float left;
             var routed = Guide.Aim(player.position, out aim, out left);
+            if (routed && Settings.TurnPrompts && !AutoWalk.Active) TurnTick(player, target);
+            if (Time.unscaledTime < _nextBeep) return;
             Vector2 toTarget;
             var straight = Relative(player.position, target.position, out toTarget);
             if (straight <= Mathf.Max(1.5f, arrive + 0.3f))
