@@ -10,3 +10,5 @@ research/ml_crashes/
 research/events/
 research/params/
 research/geo/
+research/maps/
+__pycache__/
