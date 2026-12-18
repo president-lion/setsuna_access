@@ -382,11 +382,41 @@ namespace SetsunaAccess
                 return;
             }
             _t = _targets[_targetIndex];
-            // Back to the arrival point, the way the game places the party after a map jump.
-            var pos = _home; var rot = _homeRot;
+            _starts = Starts(_t.Transform.position);
+            _startIdx = 0;
+            Place(_starts[0]);
+        }
+
+        private static List<Vector3> _starts;
+        private static int _startIdx;
+
+        /// <summary>
+        /// Where walks to this target start. Normally the floor's first arrival point. The world map is several land
+        /// areas joined only through field and dungeon floors (the walk map shows no ground between them, and the
+        /// player's own trails agree), so from Nive most exits really can't be walked to: there, start from the
+        /// nearest other arrival points at least 20 m away (each exit has one beside it), trying up to three.
+        /// </summary>
+        private static List<Vector3> Starts(Vector3 target)
+        {
+            var list = new List<Vector3>();
+            if (MapData.IsWorldMap(_floor))
+            {
+                var pts = new List<Vector3>();
+                foreach (var j in MapData.Jumps(_floor, true)) if (Flat(j.Pos - target) >= 20f) pts.Add(j.Pos);
+                pts.Sort((a, b) => Flat(a - target).CompareTo(Flat(b - target)));
+                for (var i = 0; i < pts.Count && list.Count < 3; i++) list.Add(pts[i]);
+            }
+            if (list.Count == 0) list.Add(_home);
+            return list;
+        }
+
+        /// <summary>Puts the party at a start point, the way the game places it after a map jump.</summary>
+        private static void Place(Vector3 at)
+        {
+            var pos = at; var rot = _homeRot;
             FieldPartyManager.SetPartyPosition(ref pos, ref rot);
             var pc = FieldPartyManager.Member[0] as PlayerControl;
-            if (pc != null) pc.ResetPosition(_home);
+            if (pc != null) pc.ResetPosition(at);
             Nav.BreakTrail();
             _touchedExit = null;
             Go(Phase.Settle);
@@ -426,6 +456,14 @@ namespace SetsunaAccess
             else if (end.StartsWith("test: timed out")) result = "timeout";
             else if (end.Length == 0) result = "ended";
             else result = "other";
+            // On the world map "no way" can just mean a start on another land area: try the next start.
+            if (result == "other" && _startIdx + 1 < _starts.Count)
+            {
+                Line("  no way from start " + (_startIdx + 1) + " to " + _t.Name + "; trying the next");
+                _startIdx++;
+                Place(_starts[_startIdx]);
+                return;
+            }
             _floorAll++;
             if (result == "reached") _floorOk++;
             Count(result + " " + _t.Kind);
@@ -437,6 +475,7 @@ namespace SetsunaAccess
                    .Append(AutoWalk.LastWalked.ToString("0")).Append(" m").Append(result == "reached" ? "" : ", ended " + d.ToString("0.0") + " m short")
                    .Append(AutoWalk.LastStuck > 0 ? ", stuck " + AutoWalk.LastStuck : "").Append(bumps > 0 ? ", bumps " + bumps : "")
                    .Append(_t.Reach == Nav.Reach.No ? " (scanner already called it unreachable)" : "")
+                   .Append(_starts.Count > 1 || _starts[0] != _home ? " (from start " + (_startIdx + 1) + " of " + _starts.Count + ")" : "")
                    .Append(result == "reached" ? "" : " [" + end + "]").Append("\r\n");
             _tsv.Append(_floor).Append('\t').Append(_floorName).Append('\t').Append(_t.Kind).Append('\t').Append(_t.Name).Append('\t').Append(result)
                 .Append('\t').Append(secs.ToString("0.0")).Append('\t').Append(_straight.ToString("0.0")).Append('\t').Append(AutoWalk.LastWalked.ToString("0.0"))

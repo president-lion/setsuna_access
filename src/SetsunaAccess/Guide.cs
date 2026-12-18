@@ -33,7 +33,8 @@ namespace SetsunaAccess
         {
             if (_job == null) return;
             if (_target == null) { _job = null; return; }
-            if (!Nav.StepRoute(_job, 2)) return;
+            // A walk waiting on its first route stands still meanwhile: give it more of the frame.
+            if (!Nav.StepRoute(_job, Planning && AutoWalk.Active ? 6 : 2)) return;
             Finish();
         }
 
@@ -76,11 +77,24 @@ namespace SetsunaAccess
         {
             switch (attempt)
             {
-                case 0: return Nav.StartRoute(from, _target.position, _goal);
-                case 1: return Nav.StartRoute(from, _target.position, Loose, 3000, Nav.Mode.Full, IsExit);
-                case 2: return Nav.StartRoute(from, _target.position, Loose, 8000, Nav.Mode.Slim, IsExit);
-                default: return Nav.StartRoute(from, _target.position, Loose, 12000, Nav.Mode.Lenient, IsExit);
+                case 0: return Nav.StartRoute(from, _target.position, _goal, Budget(from, 8000));
+                case 1: return Nav.StartRoute(from, _target.position, Loose, Budget(from, 3000), Nav.Mode.Full, IsExit);
+                case 2: return Nav.StartRoute(from, _target.position, Loose, Budget(from, 8000), Nav.Mode.Slim, IsExit);
+                default: return Nav.StartRoute(from, _target.position, Loose, Budget(from, 12000), Nav.Mode.Lenient, IsExit);
             }
+        }
+
+        /// <summary>
+        /// Search squares for a trip: the fixed budgets ran out on the world map, where a 60 m trip round the hills
+        /// searched over 8000 squares and every exit past ~50 m said "no way" (walk tester). Grows with the square
+        /// of the distance, as the area searched does; capped (about 10 s of 6 ms slices at the worst).
+        /// </summary>
+        private static int Budget(Vector3 from, int min)
+        {
+            var d = _target.position - from;
+            d.y = 0f;
+            var cells = d.magnitude / Nav.CellSize;
+            return Mathf.Clamp((int)(cells * cells * 2f), min, 150000);
         }
 
         private static void Finish()

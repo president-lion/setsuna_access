@@ -985,7 +985,8 @@ namespace SetsunaAccess
             var map = MapLevel(c, y, out lv);
             if (map != null)
             {
-                ok = MapRoom(map, lv, _mode == Mode.Full ? FullRoom : _mode == Mode.Slim ? SlimRoom : WalkGrid.MinClear) && !PersonAt(c, y);
+                // Nobody stands on the world map: skip the physics check there (it's most of a step's cost).
+                ok = MapRoom(map, lv, _mode == Mode.Full ? FullRoom : _mode == Mode.Slim ? SlimRoom : WalkGrid.MinClear) && (IsWorld || !PersonAt(c, y));
                 _clear[c] = ok;
                 return ok;
             }

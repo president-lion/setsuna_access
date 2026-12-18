@@ -107,9 +107,10 @@ namespace SetsunaAccess
 
         private static int _playerLayer = -1, _npcLayer, _enemyLayer, _groundLayer = -2, _wallLayer = -2;
 
-        private static bool Solid(Collider c)
+        private static bool Solid(Collider c, bool culled = false)
         {
-            if (c == null || c.isTrigger || !c.enabled || !c.gameObject.activeInHierarchy) return false;
+            if (c == null || c.isTrigger || !c.enabled) return false;
+            if (culled ? !c.gameObject.activeSelf : !c.gameObject.activeInHierarchy) return false;
             var layer = c.gameObject.layer;
             if (layer == _playerLayer || layer == _npcLayer || layer == _enemyLayer) return false;
             // The ground and wall layers always (the game's movement code casts rays against them); anything else only
@@ -130,12 +131,26 @@ namespace SetsunaAccess
                 _wallLayer = LayerMask.NameToLayer("HitWall");
             }
             solids = new List<Collider>();
+            // The world map's ground and walls are 20 tiles under StaticObjectGroup, which switches each tile off while
+            // it's off camera (StaticObjectGroup.Update, RenderCameraMain.TestPlanesAABB): only about 100 m around the
+            // party is ever switched on. Take the tiles whether on or off (their meshes stay loaded), so the map covers
+            // the whole world and doesn't change as the camera turns. The walk tester found this: every world map exit
+            // past the camera's view had no route.
+            var culled = new HashSet<Collider>();
+            foreach (var grp in Object.FindObjectsOfType<StaticObjectGroup>())
+                foreach (var c in grp.GetComponentsInChildren<Collider>(true))
+                    if (Solid(c, true)) culled.Add(c);
             unchecked
             {
                 var sig = 17;
+                foreach (var c in culled)
+                {
+                    solids.Add(c);
+                    sig += c.GetInstanceID() * 40503; // order-free, and the same switched on or off
+                }
                 foreach (var c in Object.FindObjectsOfType<Collider>())
                 {
-                    if (!Solid(c)) continue;
+                    if (culled.Contains(c) || !Solid(c)) continue;
                     solids.Add(c);
                     var b = c.bounds;
                     sig = sig * 31 + Mathf.RoundToInt(b.center.x * 20f);
@@ -207,7 +222,8 @@ namespace SetsunaAccess
                     }
                 }
                 if (box != null) { Box(t, g, c.transform.localToWorldMatrix, box.center, box.size, isGround); continue; }
-                // Anything else (spheres, capsules, an unreadable mesh): its bounding box.
+                // Anything else (spheres, capsules, an unreadable mesh): its bounding box. A switched-off one has none.
+                if (!c.gameObject.activeInHierarchy) continue;
                 fallbacks++;
                 var bb = c.bounds;
                 Box(t, g, Matrix4x4.identity, bb.center, bb.size, isGround);
