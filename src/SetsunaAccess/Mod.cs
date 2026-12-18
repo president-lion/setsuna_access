@@ -13,9 +13,15 @@ namespace SetsunaAccess
         public override void OnInitializeMelon()
         {
             Log.Init(LoggerInstance);
-            Speech.Preload(MelonUtils.UserLibsDirectory);
-            Speech.Init("auto");
-            Patches.Apply(new HarmonyLib.Harmony("SetsunaAccess"));
+            var harmony = new HarmonyLib.Harmony("SetsunaAccess");
+            // The walk tester (launched by tools/walktest.ps1): no speech, no sound, no saves, its own log folder.
+            if (WalkTest.Enabled) WalkTest.Init(harmony);
+            else
+            {
+                Speech.Preload(MelonUtils.UserLibsDirectory);
+                Speech.Init("auto");
+            }
+            Patches.Apply(harmony);
             FrameCap.Init();
             Settings.Init();
             Speech.Say(Strings.Loaded);
@@ -24,8 +30,14 @@ namespace SetsunaAccess
         public override void OnUpdate()
         {
             Perf.Begin();
-            try { Hotkeys(); }
-            catch (Exception ex) { Log.Once("Hotkeys", ex); }
+            if (WalkTest.Enabled)
+            {
+                try { WalkTest.Tick(); }
+                catch (Exception ex) { Log.Once("WalkTest", ex); }
+            }
+            else
+                try { Hotkeys(); }
+                catch (Exception ex) { Log.Once("Hotkeys", ex); }
             Perf.Mark("keys");
             try { Results.Tick(); }
             catch (Exception ex) { Log.Once("Results", ex); }
@@ -33,6 +45,7 @@ namespace SetsunaAccess
             try { NameEntry.Tick(); }
             catch (Exception ex) { Log.Once("NameEntry", ex); }
             Perf.Mark("NameEntry");
+            if (!WalkTest.Enabled)
             try { FrameCap.Tick(); }
             catch (Exception ex) { Log.Once("FrameCap", ex); }
             Perf.Mark("FrameCap");

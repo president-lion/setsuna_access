@@ -25,6 +25,7 @@ namespace SetsunaAccess
         /// <summary>Any named cue (Sounds): pan -1..1, pitch multiplier, volume, optional delay before it starts.</summary>
         public static void Cue(string name, float pan, float pitch, float volume, float delay = 0f)
         {
+            if (WalkTest.Enabled) return; // the tester runs silent
             var s = Sounds.Get(name);
             if (s == null) return;
             if (Mixer.Available) Mixer.Play(s, pan, pitch, volume * Settings.CueVolume, delay);

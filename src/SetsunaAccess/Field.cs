@@ -307,6 +307,9 @@ namespace SetsunaAccess
             Speech.Say(Settings.Beacon ? Strings.BeaconOn : Strings.BeaconOff);
         }
 
+        /// <summary>Times the leader pushed and didn't move (the walk tester counts them).</summary>
+        public static int BumpCount;
+
         // Bump detection: the player is pushing a direction but the leader isn't moving.
         private static Vector3 _bumpPos;
         private static float _bumpSince = -1f, _nextBump;
@@ -348,6 +351,7 @@ namespace SetsunaAccess
             moved.y = 0f;
             if (moved.magnitude < 0.08f && now >= _nextBump)
             {
+                BumpCount++;
                 if (Settings.BumpSound && _bumpArmed)
                 {
                     // From the side pushed toward; a little lower pushing down the screen.
@@ -463,6 +467,40 @@ namespace SetsunaAccess
             return Mathf.RoundToInt(angle / 45f) % 8;
         }
 
+        private static bool _noFilter;
+
+        /// <summary>A scanner entry for the walk tester.</summary>
+        internal sealed class TestTarget
+        {
+            public string Kind, Name;
+            public Transform Transform;
+            public float Arrive;
+            public Nav.Reach Reach;
+        }
+
+        /// <summary>Everything the scanner lists here, reachable or not, monsters left out (the walk tester).</summary>
+        internal static List<TestTarget> TestTargets()
+        {
+            var keep = _category;
+            _category = 0;
+            _noFilter = true;
+            List<Target> list;
+            try { list = Scan(); }
+            finally { _category = keep; _noFilter = false; }
+            var player = Player();
+            var result = new List<TestTarget>();
+            foreach (var t in list)
+            {
+                if (t.Kind == Kind.Enemy) continue;
+                result.Add(new TestTarget
+                {
+                    Kind = t.Kind.ToString(), Name = t.Name, Transform = t.Transform, Arrive = ArriveRadius(t.Kind),
+                    Reach = player == null ? Nav.Reach.Unknown : Nav.CanReach(player.position, t.Transform.position, ReachSlack(t.Kind), t.Kind == Kind.Exit)
+                });
+            }
+            return result;
+        }
+
         private static List<Target> Scan()
         {
             var list = new List<Target>();
@@ -518,7 +556,7 @@ namespace SetsunaAccess
             // reach: shopkeepers talk across counters, exits sit past the walkable edge. Anything beyond the
             // area the fill covered stays listed.
             _hidden = 0;
-            if (Settings.HideUnreachable)
+            if (Settings.HideUnreachable && !_noFilter)
             {
                 var kept = list.FindAll(t =>
                     Nav.CanReach(player.position, t.Transform.position, ReachSlack(t.Kind), t.Kind == Kind.Exit) != Nav.Reach.No);

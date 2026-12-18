@@ -17,6 +17,9 @@ namespace SetsunaAccess
 
         public static string Dir { get; private set; }
 
+        /// <summary>The walk tester keeps everything it writes in its own folder.</summary>
+        public static void Redirect(string dir) { Dir = dir; Directory.CreateDirectory(dir); }
+
         public static void Init(MelonLogger.Instance logger)
         {
             _ml = logger;

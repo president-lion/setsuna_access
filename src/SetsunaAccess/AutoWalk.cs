@@ -46,6 +46,11 @@ namespace SetsunaAccess
         private static FieldInfo _h, _v;
 
         public static bool Active { get { return _active; } }
+        // How the last walk ended (for the walk tester): the line it said (null for a scene change or an exit taken),
+        // times it got stuck, metres walked.
+        public static string LastEnd { get; private set; }
+        public static int LastStuck { get; private set; }
+        public static float LastWalked { get; private set; }
         public static Transform Target { get { return _active ? _target : null; } }
         public static float ArriveRadius { get { return _arrive; } }
 
@@ -84,6 +89,9 @@ namespace SetsunaAccess
                         + ", " + (Time.time - _startedAt).ToString("0.0") + " s, walked " + _travelled.ToString("0.0") + " m, stuck " + _stuck);
             _active = false;
             _target = null;
+            LastEnd = say;
+            LastStuck = _stuck;
+            LastWalked = _travelled;
             if (!string.IsNullOrEmpty(say)) Speech.Say(say);
         }
 
