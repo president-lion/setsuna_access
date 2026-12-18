@@ -321,7 +321,8 @@ namespace SetsunaAccess
             Time.timeScale = 1f;
             // Monsters would wander into the walks: send them away (battles are refused anyway).
             foreach (var e in UnityEngine.Object.FindObjectsOfType<EnemyControl>()) if (e != null) e.gameObject.SetActive(false);
-            if (MapData.IsWorldMap(_floor)) DumpColliders();
+            DumpColliders();
+            CheckGround();
             var leader = FieldPartyManager.Member[0].transform;
             _home = leader.position;
             _homeRot = leader.eulerAngles;
@@ -335,14 +336,51 @@ namespace SetsunaAccess
             Go(Phase.NextTarget);
         }
 
-        /// <summary>Every ground and wall collider, active or not, and what switched off the inactive ones (world map research).</summary>
+        /// <summary>
+        /// Rays straight down every metre across the walk map: each up-facing ground hit the map has no level for is a
+        /// hole in the map (the party can stand there but routes go round it). Writes groundcheck_&lt;floor&gt;.txt.
+        /// </summary>
+        private static void CheckGround()
+        {
+            var g = WalkMap.Current;
+            if (g == null) return;
+            var mask = 1 << LayerMask.NameToLayer("HitGround");
+            var sb = new StringBuilder();
+            int rays = 0, hits = 0, missing = 0;
+            var byCollider = new Dictionary<string, int>();
+            for (var z = g.Z0; z < g.Z0 + g.NZ; z += 2)
+                for (var x = g.X0; x < g.X0 + g.NX; x += 2)
+                {
+                    rays++;
+                    var origin = new Vector3((x + 0.5f) * WalkGrid.Cell, 200f, (z + 0.5f) * WalkGrid.Cell);
+                    foreach (var h in Physics.RaycastAll(origin, Vector3.down, 400f, mask))
+                    {
+                        if (h.normal.y < WalkGrid.Steep) continue;
+                        hits++;
+                        if (g.Near(x, z, h.point.y, 0.3f) >= 0) continue;
+                        missing++;
+                        var key = h.collider.name;
+                        int n; byCollider.TryGetValue(key, out n); byCollider[key] = n + 1;
+                        if (missing <= 60)
+                            sb.Append("missing ").Append(NavLog.P(h.point)).Append(" normal y ").Append(h.normal.y.ToString("0.00"))
+                              .Append(" tri ").Append(h.triangleIndex).Append(" on ").Append(h.collider.name)
+                              .Append("; map levels here: ").Append(g.LevelCount(x, z)).Append("\r\n");
+                    }
+                }
+            var head = new StringBuilder();
+            head.Append(rays).Append(" rays, ").Append(hits).Append(" ground hits, ").Append(missing).Append(" not on the map");
+            foreach (var kv in byCollider) head.Append("; ").Append(kv.Key).Append(" ").Append(kv.Value);
+            Line("ground check: " + head);
+            try { File.WriteAllText(Path.Combine(Log.Dir, "groundcheck_" + _floor + ".txt"), head + "\r\n" + sb); } catch { }
+        }
+
+        /// <summary>Every collider in the scene, active or not, and what switched off the inactive ones.</summary>
         private static void DumpColliders()
         {
             var sb = new StringBuilder();
-            int g = LayerMask.NameToLayer("HitGround"), w = LayerMask.NameToLayer("HitWall");
             foreach (var c in Resources.FindObjectsOfTypeAll<Collider>())
             {
-                if (c == null || (c.gameObject.layer != g && c.gameObject.layer != w)) continue;
+                if (c == null) continue;
                 var path = c.name;
                 Transform off = null;
                 for (var t = c.transform; t != null; t = t.parent)
@@ -350,7 +388,7 @@ namespace SetsunaAccess
                     if (t != c.transform) path = t.name + "/" + path;
                     if (!t.gameObject.activeSelf && off == null) off = t;
                 }
-                sb.Append(c.gameObject.activeInHierarchy ? "ACTIVE " : "off    ").Append(c.enabled ? "" : "(disabled) ")
+                sb.Append(c.gameObject.activeInHierarchy ? "ACTIVE " : "off    ").Append(c.enabled ? "" : "(disabled) ").Append(c.isTrigger ? "(trigger) " : "")
                   .Append(LayerMask.LayerToName(c.gameObject.layer)).Append(' ').Append(c.GetType().Name).Append(' ').Append(path)
                   .Append(" bounds ").Append(c.bounds.center).Append(' ').Append(c.bounds.size);
                 if (off != null)
