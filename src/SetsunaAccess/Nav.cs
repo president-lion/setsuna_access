@@ -814,6 +814,12 @@ namespace SetsunaAccess
         /// </summary>
         private static bool UprightWall(Cell from, float fromY, Cell to, float toY, bool note)
         {
+            bool shut;
+            if (MapStepShut(from, fromY, to, toY, out shut))
+            {
+                if (shut && note && _blockers.Count < 64) { int n; _blockers.TryGetValue("map: wall", out n); _blockers["map: wall"] = n + 1; }
+                return shut;
+            }
             var a = Center(from, fromY + WallCheckHeight);
             var b = Center(to, toY + WallCheckHeight);
             RaycastHit h;
@@ -841,6 +847,15 @@ namespace SetsunaAccess
         {
             bool ok;
             if (_thin.TryGetValue(c, out ok)) return ok;
+            int lv;
+            var map = MapLevel(c, y, out lv);
+            if (map != null)
+            {
+                ok = MapRoom(map, lv, WalkGrid.MinClear) && !PersonAt(c, y);
+                if (!ok) { int n; _blockers.TryGetValue("map: too little room", out n); _blockers["map: too little room"] = n + 1; }
+                _thin[c] = ok;
+                return ok;
+            }
             const float r = 0.12f;
             var h = Mathf.Max(FieldPartyManager.CollisionHeight, 1.2f);
             var p = Center(c, y);
@@ -896,7 +911,9 @@ namespace SetsunaAccess
             // Rock faces and cliffs are part of the ground mesh (HitGround), and a downward ray that starts
             // inside one misses it. A thin line at knee height between the two cells catches the face, while
             // branches, arches and overhangs above it don't count (a full-height check hid real paths).
-            if (Physics.Linecast(Center(from, fromY + WallCheckHeight), Center(to, toY + WallCheckHeight), _groundMask)) { _whyR[5]++; return null; }
+            bool shut;
+            if (MapStepShut(from, fromY, to, toY, out shut)) { if (shut) { _whyR[5]++; return null; } }
+            else if (Physics.Linecast(Center(from, fromY + WallCheckHeight), Center(to, toY + WallCheckHeight), _groundMask)) { _whyR[5]++; return null; }
             return to;
         }
 
@@ -933,12 +950,28 @@ namespace SetsunaAccess
             var key = new Cell(x, z, Mathf.FloorToInt(refY));
             float y;
             if (_probe.TryGetValue(key, out y)) return y;
+            var map = WalkMap.Current;
+            if (map != null)
+            {
+                // The map holds every surface: the one the game's own probe lands on from these feet.
+                var i = map.Probe(x, z, refY);
+                if (i >= 0) return map.Y[i];
+                // Nothing below: the game's UpdateHeight then sets the height to a missed hit's point, y = 0. That's
+                // only walking on where the ground is already at about 0 (the world map, round Floneia Citadel);
+                // anywhere else it's the edge of the map.
+                // Only a small gap counts (within 3 m of real ground): open fields end where their ground mesh ends,
+                // and a route mustn't cut across the void beyond it.
+                y = Mathf.Abs(refY) <= 0.5f && (IsWorld || map.GroundNear(x, z, 6)) ? 0f : float.NaN;
+                _probe[key] = y;
+                return y;
+            }
             RaycastHit hit;
             var origin = new Vector3((x + 0.5f) * CellSize, refY + 1.5f, (z + 0.5f) * CellSize);
             // The game's own probe (BaseCharacter.UpdateHeight): from 1.5 m above the feet, 11.5 m down. A hit is
-            // the floor (falling to it if lower); no hit at all leaves the height alone, so the party walks on at
-            // the same level. Some ground has no collider (round Floneia Citadel on the world map, beside the
-            // ruins exit on Twallusk Mountain), so missing ground is flat ground; walls still bound it.
+            // the floor (falling to it if lower). On no hit the decompiled code sets the height to the missed hit's
+            // point, y = 0 (see the map branch above, which follows that). This fallback, used only while there's no
+            // map yet, keeps the older guess that missing ground is flat at the same height: some ground has no
+            // collider (round Floneia Citadel on the world map, beside the ruins exit on Twallusk Mountain).
             y = Physics.Raycast(origin, Vector3.down, out hit, 1.5f + 10f, _groundMask) ? hit.point.y : refY;
             _probe[key] = y;
             return y;
@@ -948,6 +981,14 @@ namespace SetsunaAccess
         {
             bool ok;
             if (_clear.TryGetValue(c, out ok)) return ok;
+            int lv;
+            var map = MapLevel(c, y, out lv);
+            if (map != null)
+            {
+                ok = MapRoom(map, lv, _mode == Mode.Full ? FullRoom : _mode == Mode.Slim ? SlimRoom : WalkGrid.MinClear) && !PersonAt(c, y);
+                _clear[c] = ok;
+                return ok;
+            }
             var r = Radius();
             var h = Mathf.Max(FieldPartyManager.CollisionHeight, r * 2f + 0.2f);
             var p = Center(c, y);
@@ -984,6 +1025,18 @@ namespace SetsunaAccess
             if (_wallCost.TryGetValue(c, out cost)) return cost;
             float y;
             if (!_y.TryGetValue(c, out y)) return 0f;
+            int lv;
+            var map = MapLevel(c, y, out lv);
+            if (map != null)
+            {
+                // Keep to the middle of paths: dearer the nearer a wall (the clearance is in decimetres).
+                // Against every wall, the world map's slabs included: they don't stop the party for certain, but a
+                // route that keeps off them never needs to find out.
+                var room = map.Clear[lv] / 10f;
+                cost = room < 0.5f ? (_mode == Mode.Lenient ? 4f : 2f) : room < 0.8f ? 0.8f : room < 1.1f ? 0.25f : 0f;
+                _wallCost[c] = cost;
+                return cost;
+            }
             var near = Radius() + 0.45f;
             var p = Center(c, y);
             if (_mode == Mode.Lenient)
@@ -993,6 +1046,77 @@ namespace SetsunaAccess
             else cost = RingHits(p, 0.6f, near, _groundMask | _blockMask) ? 1.5f : 0f;
             _wallCost[c] = cost;
             return cost;
+        }
+
+        // ---- the walkable map (WalkMap) ---------------------------------------------------------
+
+        // Room the route needs around the centre of each square. The party's centre gets within 0.1 to 0.2 m of rock
+        // faces in real walks (the game only stops on its forward ray), so the full plan asks for a little more than
+        // that and the wall cost pulls it to the middle; the slim fallback squeezes through doorways.
+        private const float FullRoom = 0.3f, SlimRoom = 0.2f;
+
+        private static bool UseGroundOnlyWalls { get { return IsWorld; } }
+
+        /// <summary>The map and the level in it for a Nav cell at height y, or null (no map, or the map has no such level).</summary>
+        private static WalkGrid MapLevel(Cell c, float y, out int level)
+        {
+            level = -1;
+            var map = WalkMap.Current;
+            if (map == null) return null;
+            level = map.Near(c.X, c.Z, y, 0.15f);
+            return level < 0 ? null : map;
+        }
+
+        private static float MapClearance(WalkGrid map, int level)
+        {
+            return (UseGroundOnlyWalls ? map.ClearG[level] : map.Clear[level]) / 10f;
+        }
+
+        private static bool MapRoom(WalkGrid map, int level, float need)
+        {
+            const byte shape = WalkGrid.WalkSlope | WalkGrid.HeadOk;
+            return (map.Flags[level] & shape) == shape && MapClearance(map, level) >= need;
+        }
+
+        /// <summary>
+        /// The map's answer for a step between neighbouring cells: shut = a wall lies across it. False when the map
+        /// can't say (no map, a cell off its levels, such as virtual ground at y 0 or a gimmick not in it yet).
+        /// </summary>
+        private static bool MapStepShut(Cell from, float fromY, Cell to, float toY, out bool shut)
+        {
+            shut = false;
+            int dx = to.X - from.X, dz = to.Z - from.Z;
+            var d = WalkGrid.Dir(dx, dz);
+            int a;
+            var map = MapLevel(from, fromY, out a);
+            if (map == null || d < 0) return false;
+            // The step's bit is for where the game's probe lands from this level; another surface there isn't covered.
+            var b = map.Near(to.X, to.Z, toY, 0.15f);
+            if (b < 0 || b != map.Probe(to.X, to.Z, map.Y[a])) return false;
+            shut = ((UseGroundOnlyWalls ? map.StepsG[a] : map.Steps[a]) & (1 << d)) == 0;
+            return true;
+        }
+
+        private static int _npcMask = -1;
+
+        /// <summary>Someone standing in this square (people aren't in the map: they move).</summary>
+        private static bool PersonAt(Cell c, float y)
+        {
+            if (_npcMask == -1) _npcMask = LayerMask.GetMask("NPC");
+            var p = Center(c, y);
+            return Physics.CheckCapsule(p + Vector3.up * 0.45f, p + Vector3.up * 1.2f, 0.15f, _npcMask, QueryTriggerInteraction.Ignore);
+        }
+
+        /// <summary>A new map is in use: forget what was worked out from probes or the old map.</summary>
+        public static void OnMapChanged()
+        {
+            ResetSurfaces();
+            _clear.Clear();
+            _thin.Clear();
+            _wallCost.Clear();
+            _reachDirty = true;
+            _job = null;
+            Guide.Invalidate();
         }
 
         private static float _bodyRadius = -1f;

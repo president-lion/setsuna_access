@@ -39,6 +39,9 @@ namespace SetsunaAccess
             try { Guide.Tick(); }
             catch (Exception ex) { Log.Once("Guide", ex); }
             Perf.Mark("Guide");
+            try { WalkMap.Tick(); }
+            catch (Exception ex) { Log.Once("WalkMap", ex); }
+            Perf.Mark("WalkMap");
             try { Nav.Tick(); }
             catch (Exception ex) { Log.Once("Nav", ex); }
             Perf.Mark("Nav");

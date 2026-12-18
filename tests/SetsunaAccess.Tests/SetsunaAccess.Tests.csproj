@@ -16,6 +16,7 @@
     <Compile Include="..\..\src\SetsunaAccess\RadarLogic.cs" Link="Linked\RadarLogic.cs" />
     <Compile Include="..\..\src\SetsunaAccess\RouteShape.cs" Link="Linked\RouteShape.cs" />
     <Compile Include="..\..\src\SetsunaAccess\Wav.cs" Link="Linked\Wav.cs" />
+    <Compile Include="..\..\src\SetsunaAccess\WalkGrid.cs" Link="Linked\WalkGrid.cs" />
   </ItemGroup>
 
   <ItemGroup>

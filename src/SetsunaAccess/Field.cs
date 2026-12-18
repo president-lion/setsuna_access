@@ -708,6 +708,7 @@ namespace SetsunaAccess
             {
                 NavLog.Line("gimmick changed: forgetting the walking grid");
                 Nav.ForgetGeometry();
+                WalkMap.RequestRebuild();
                 _logCollidersAt = Time.unscaledTime + 3f; // and list what moved once it settles
             }
             _gimmickSig = sig;
