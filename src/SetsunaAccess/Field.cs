@@ -694,6 +694,41 @@ namespace SetsunaAccess
             return name;
         }
 
+        private static bool _gated;
+        private static float _gatedAt = -99f;
+
+        /// <summary>
+        /// Whether this floor has something a switch, a key or story progress opens: a bridge (BridgeControl), a
+        /// removable wall (AuroraControl), a solid invisible wall (InvisibleCollision), a locked or switch-worked door,
+        /// or an unpowered switch. Then a failed walk says so (the walk tester's misses on such floors were all these).
+        /// </summary>
+        public static bool FlagGated()
+        {
+            if (Time.unscaledTime - _gatedAt < 2f) return _gated;
+            _gatedAt = Time.unscaledTime;
+            _gated = false;
+            try
+            {
+                foreach (var b in Object.FindObjectsOfType<BridgeControl>()) if (b.gameObject.activeInHierarchy) return _gated = true;
+                foreach (var a in Object.FindObjectsOfType<AuroraControl>()) if (a.gameObject.activeInHierarchy) return _gated = true;
+                foreach (var w in Object.FindObjectsOfType<InvisibleCollision>())
+                {
+                    if (!w.gameObject.activeInHierarchy) continue;
+                    foreach (var c in w.GetComponentsInChildren<Collider>()) if (c.enabled && !c.isTrigger) return _gated = true;
+                }
+                foreach (var d in Object.FindObjectsOfType<DoorControl>())
+                {
+                    if (!d.gameObject.activeInHierarchy || Reflect.Get<bool>(d, "isOn")) continue;
+                    var t = d.gimmickParam.trigger;
+                    if (t == GIMMICK_TRIGGER.WITH_KEY || t == GIMMICK_TRIGGER.SWITCH) return _gated = true;
+                }
+                foreach (var g in Object.FindObjectsOfType<GimmickSwitch>())
+                    if (g.gameObject.activeInHierarchy && !Reflect.Get<bool>(g, "isPower")) return _gated = true;
+            }
+            catch (System.Exception ex) { Log.Once("Field.FlagGated", ex); }
+            return _gated;
+        }
+
         /// <summary>A door and how it opens: open, locked (with or without the key), or worked by a switch.</summary>
         private static string DoorName(DoorControl d)
         {

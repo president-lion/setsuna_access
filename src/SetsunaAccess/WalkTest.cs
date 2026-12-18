@@ -490,7 +490,7 @@ namespace SetsunaAccess
             string result;
             if (end == "test: exit trigger reached" || end.StartsWith("Arrived")) result = "reached";
             else if (_t.Transform != null && d <= _t.Arrive + 1.2f) result = "reached";
-            else if (end.StartsWith("Blocked")) result = "blocked";
+            else if (end.StartsWith("Blocked") || end == Strings.FlagBlocked) result = "blocked";
             else if (end.StartsWith("test: timed out")) result = "timeout";
             else if (end.Length == 0) result = "ended";
             else result = "other";

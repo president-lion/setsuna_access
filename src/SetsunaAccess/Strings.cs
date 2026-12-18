@@ -133,6 +133,8 @@ namespace SetsunaAccess
         public static string WalkingTo(string name) { return "Walking to " + name; }
         public static string Arrived(string name) { return "Arrived at " + name; }
         public static string Blocked(string name) { return "Blocked, can't reach " + name; }
+        /// <summary>A walk failed on a floor with bridges, locked doors or flag walls (Field.FlagGated).</summary>
+        public const string FlagBlocked = "This area is blocked with a story, switch, or other flag";
 
         private static readonly string[] Directions = { "up", "up right", "right", "down right", "down", "down left", "left", "up left" };
         public static string Direction(int octant) { return Directions[octant & 7]; }

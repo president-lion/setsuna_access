@@ -40,6 +40,9 @@ namespace SetsunaAccess
         private static float _lastDistance = float.MaxValue;
         private static bool _hadBattle; // a battle paused this walk: a monster target is gone because it was fought
 
+        /// <summary>Why a walk gave up: the flag message on floors with switch bridges and the like, else plain blocked.</summary>
+        private static string BlockedLine() { return Field.FlagGated() ? Strings.FlagBlocked : Strings.Blocked(_name); }
+
         /// <summary>Seconds since the walk started (a held key's repeat shouldn't count as "stop").</summary>
         public static float Age { get { return Time.time - _startedAt; } }
 
@@ -186,7 +189,7 @@ namespace SetsunaAccess
             else if (Time.time - _bestAt > (Guide.NoRoute ? 8f : 15f) && !Guide.Planning)
             {
                 NavLog.Line("walk: no progress, " + remaining.ToString("0.0") + " m left (best " + _bestLeft.ToString("0.0") + ")");
-                Stop(Strings.Blocked(_name));
+                Stop(BlockedLine());
                 return;
             }
 
@@ -207,7 +210,7 @@ namespace SetsunaAccess
                     _stuck++;
                     NavLog.Line("walk stuck #" + _stuck + " at " + NavLog.P(leader.position) + " heading " + NavLog.D(dir)
                                 + (_stuck >= 3 ? ", backing off and sidestepping" : ", backing off"));
-                    if (_stuck > 6) { Stop(Strings.Blocked(_name)); return; }
+                    if (_stuck > 6) { Stop(BlockedLine()); return; }
                     // Learn the obstacle, back off a step, and re-plan; after a couple of tries also sidestep.
                     var here = leader.position - _stuckSpot; here.y = 0f;
                     _stuckRepeats = here.magnitude < 1.5f ? _stuckRepeats + 1 : 0;
