@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using HarmonyLib;
@@ -113,6 +114,9 @@ namespace SetsunaAccess
             Block(h, typeof(SaveDataManager), "SaveConfig");
             Block(h, typeof(SaveDataManager), "DeleteSaveData");
             Hook(h, typeof(MapJump), "OnTriggerEnter", nameof(MapJump_Prefix));
+            var upd = AccessTools.Method(typeof(InputManager), "Update");
+            if (upd == null) { Line("HOOK MISSING InputManager.Update"); _fatal = true; }
+            else h.Patch(upd, postfix: new HarmonyMethod(typeof(WalkTest), nameof(Input_Postfix)));
             Hook(h, typeof(EventManager), "CheckEvent", nameof(CheckEvent_Prefix));
             Hook(h, typeof(BattleManager), "StartEncount", nameof(Encount_Prefix));
 
@@ -153,6 +157,35 @@ namespace SetsunaAccess
         private static bool CheckEvent_Prefix(ref bool __result) { __result = false; return false; }
 
         private static bool Encount_Prefix() { _encounters++; return false; }
+
+        // A message box ("It's locked...") waits for the confirm button, which nobody presses in a test run: it froze
+        // the party for the last 29 floors of the first full run. Press it (Circle advances messages); a question
+        // gets Cancel, so nothing is ever accepted.
+        private static float _msgSince = -1f, _nextPress;
+        private static FieldInfo _circle, _cross;
+        private static int _dismissed;
+
+        private static void Input_Postfix(InputManager __instance)
+        {
+            if (!GuiManager.IsWaitingMessage && !GuiManager.IsShowingMessageWindow) { _msgSince = -1f; return; }
+            var now = Time.realtimeSinceStartup;
+            if (_msgSince < 0f) { _msgSince = now; return; }
+            if (now - _msgSince < 0.6f || now < _nextPress) return;
+            _nextPress = now + 0.4f;
+            if (_circle == null)
+            {
+                _circle = typeof(InputManager).GetField("isInputCircle", BindingFlags.Instance | BindingFlags.NonPublic);
+                _cross = typeof(InputManager).GetField("isInputCross", BindingFlags.Instance | BindingFlags.NonPublic);
+            }
+            var win = Reflect.Get<object>(UnityEngine.Object.FindObjectOfType<GuiManager>(), "uiMsgWin");
+            var prop = win == null ? null : win.GetType().GetProperty("IsShowingSelectMessage");
+            var question = prop != null && (bool)prop.GetValue(win, null);
+            var f = question ? _cross : _circle;
+            if (f == null) return;
+            f.SetValue(__instance, true);
+            _dismissed++;
+            Line("pressed " + (question ? "cancel on a question" : "confirm on a message") + ": " + Speech.Last);
+        }
 
         // ---- the run ---------------------------------------------------------------------------
 
@@ -288,6 +321,7 @@ namespace SetsunaAccess
             Time.timeScale = 1f;
             // Monsters would wander into the walks: send them away (battles are refused anyway).
             foreach (var e in UnityEngine.Object.FindObjectsOfType<EnemyControl>()) if (e != null) e.gameObject.SetActive(false);
+            if (MapData.IsWorldMap(_floor)) DumpColliders();
             var leader = FieldPartyManager.Member[0].transform;
             _home = leader.position;
             _homeRot = leader.eulerAngles;
@@ -299,6 +333,35 @@ namespace SetsunaAccess
             _floorOk = _floorAll = 0;
             _targetIndex = -1;
             Go(Phase.NextTarget);
+        }
+
+        /// <summary>Every ground and wall collider, active or not, and what switched off the inactive ones (world map research).</summary>
+        private static void DumpColliders()
+        {
+            var sb = new StringBuilder();
+            int g = LayerMask.NameToLayer("HitGround"), w = LayerMask.NameToLayer("HitWall");
+            foreach (var c in Resources.FindObjectsOfTypeAll<Collider>())
+            {
+                if (c == null || (c.gameObject.layer != g && c.gameObject.layer != w)) continue;
+                var path = c.name;
+                Transform off = null;
+                for (var t = c.transform; t != null; t = t.parent)
+                {
+                    if (t != c.transform) path = t.name + "/" + path;
+                    if (!t.gameObject.activeSelf && off == null) off = t;
+                }
+                sb.Append(c.gameObject.activeInHierarchy ? "ACTIVE " : "off    ").Append(c.enabled ? "" : "(disabled) ")
+                  .Append(LayerMask.LayerToName(c.gameObject.layer)).Append(' ').Append(c.GetType().Name).Append(' ').Append(path)
+                  .Append(" bounds ").Append(c.bounds.center).Append(' ').Append(c.bounds.size);
+                if (off != null)
+                {
+                    sb.Append(" | switched off at ").Append(off.name).Append(" [");
+                    foreach (var m in off.GetComponents<Component>()) if (m != null) sb.Append(m.GetType().Name).Append(' ');
+                    sb.Append(']');
+                }
+                sb.Append("\r\n");
+            }
+            try { File.WriteAllText(Path.Combine(Log.Dir, "colliders_" + _floor + ".txt"), sb.ToString()); } catch { }
         }
 
         private static void FloorLine(string what)
